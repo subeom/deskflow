@@ -43,6 +43,7 @@
 #include "gui/core/CoreProcess.h"
 #ifdef Q_OS_MACOS
 #include "gui/input/MacInputIndicatorController.h"
+#include "gui/input/InputIndicatorPolicy.h"
 #endif
 #include "gui/ipc/DaemonIpcClient.h"
 #include "gui/layout/DisplayProvider.h"
@@ -102,6 +103,16 @@
 #include <memory>
 
 using namespace deskflow::gui;
+
+#ifdef Q_OS_MACOS
+bool inputIndicatorUsesAccessoryPolicy()
+{
+  return deskflow::gui::input::prefersAccessoryPolicy(
+      Settings::value(Settings::Gui::InputIndicatorEnabled).toBool(),
+      Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool()
+  );
+}
+#endif
 
 MainWindow::MainWindow()
     : ui{std::make_unique<Ui::MainWindow>()},
@@ -217,6 +228,10 @@ MainWindow::MainWindow()
   restoreWindow();
 
 #ifdef Q_OS_MACOS
+  setMacOSActivationPolicy(
+      inputIndicatorUsesAccessoryPolicy(),
+      QStringLiteral("input-indicator-startup")
+  );
   m_inputIndicatorController = new deskflow::gui::input::MacInputIndicatorController(this);
   connect(
       m_inputIndicatorController, &deskflow::gui::input::MacInputIndicatorController::enabledChanged,
@@ -507,6 +522,23 @@ void MainWindow::toggleLogVisible(bool visible)
 
 void MainWindow::settingsChanged(const QString &key)
 {
+#ifdef Q_OS_MACOS
+  if (key == Settings::Gui::InputIndicatorEnabled ||
+      key == Settings::Gui::InputIndicatorShowOverFullScreen) {
+    const bool accessory = inputIndicatorUsesAccessoryPolicy();
+    setMacOSActivationPolicy(
+        accessory, QStringLiteral("input-indicator-settings")
+    );
+    if (accessory) {
+      QTimer::singleShot(0, this, [this] {
+        if (inputIndicatorUsesAccessoryPolicy() &&
+            m_inputIndicatorController) {
+          m_inputIndicatorController->applicationBecameAccessory();
+        }
+      });
+    }
+  }
+#endif
   // the remembering of layouts looks again when what it depends on changes (it does nothing while it is off)
   if (m_layoutMemory != nullptr &&
       (key == Settings::Server::RememberArrangements || key == Settings::Server::ExperimentalMultiMonitor ||
@@ -2018,8 +2050,9 @@ void MainWindow::hide()
 {
   QMainWindow::hide();
 #ifdef Q_OS_MACOS
-  macOSNativeHide();
-  if (m_inputIndicatorController) {
+  const bool accessory = inputIndicatorUsesAccessoryPolicy();
+  macOSNativeHide(accessory);
+  if (accessory && m_inputIndicatorController) {
     m_inputIndicatorController->applicationBecameAccessory();
   }
 #endif
@@ -2177,11 +2210,17 @@ void MainWindow::showAndActivate()
 {
   const auto wasVisible = isVisible();
 #ifdef Q_OS_MACOS
-  forceAppActive();
+  const bool accessory = inputIndicatorUsesAccessoryPolicy();
+  forceAppActive(accessory);
 #endif
   showNormal();
   raise();
   activateWindow();
+#ifdef Q_OS_MACOS
+  if (accessory && m_inputIndicatorController) {
+    m_inputIndicatorController->applicationBecameAccessory();
+  }
+#endif
   m_actionRestore->setVisible(false);
   m_actionMinimize->setVisible(true);
   if (!wasVisible)

@@ -2,10 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC. Follow-up: v2.0.18 missed cross-application membership; v2.0.20 added that bit but retained `Transient`; v2.0.22 uses `Stationary` and reattaches after the app becomes Accessory.
+**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC. Follow-up: v2.0.18 missed cross-application membership; v2.0.20 added that bit but retained `Transient`; v2.0.22 uses `Stationary` and reattaches after the app becomes Accessory; v2.0.24 keeps the owner process Accessory whenever the overlay is configured and avoids app-wide hide.
 
-**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes `NSWindow.collectionBehavior` on its owned `NSPanel`; on macOS 13+ true uses `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Stationary`, while false leaves `Transient` only. After `macOSNativeHide()` switches Deskflow to Accessory, the controller reattaches the same visible panel by ordering it out, applying the saved behavior, and ordering it front on the next event-loop turn. Live changes use the same reattachment path. No duplicate panel or follower-state reset is introduced.
+**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes `NSWindow.collectionBehavior` on its owned `NSPanel`; on macOS 13+ true uses `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Stationary`, while false leaves `Transient` only. `prefersAccessoryPolicy()` keeps the owner process Accessory before panel creation and at all live settings/show/hide transitions while the overlay is configured. Hiding the main window un-hides the application without activation, then reattaches the same visible panel. Live changes use the same reattachment path. No duplicate panel or follower-state reset is introduced.
 The overlay opts out of application-wide Hide with `canHide=NO` and remains independent of app deactivation with `hidesOnDeactivate=NO`.
+The owner process uses Accessory whenever `prefersAccessoryPolicy(indicatorEnabled, showOverFullScreen)` is
+true. Startup, live settings changes, showing the main window, and hiding it all preserve that policy.
+The overlay hide branch calls `unhideWithoutActivation` and `deactivate`; the legacy branch calls `NSApp hide:`
+only when the process-level overlay policy is off.
 
 **Tech Stack:** C++20, Objective-C++, Qt 6.12/QSettings/QTest, AppKit `NSPanel`/`NSWindowCollectionBehavior`, CMake/Ninja/CTest, `gh` and the established dedicated-Qt macOS signing/packaging scripts.
 
@@ -437,6 +441,25 @@ Initialize from `Settings`, pass in options, and in `settingsChanged` forward to
 `movePointerBadge()` wake-up. Add `applicationBecameAccessory()` with a `panelReattach` dependency; invoke it
 exactly once from `MainWindow::hide()` after `macOSNativeHide()` when the panel is logically visible. Do not
 set `m_panelConfigured=false` and do not call `hide()/show()` from the Accessory callback.
+
+Add process-policy wiring:
+
+```cpp
+constexpr bool prefersAccessoryPolicy(
+    bool indicatorEnabled, bool showOverFullScreen
+)
+{
+  return indicatorEnabled && showOverFullScreen;
+}
+```
+
+Before the controller is constructed, and on either relevant settings key, call
+`setMacOSActivationPolicy(accessory, reason)`. `showAndActivate()` passes the same policy to
+`forceAppActive()`. `hide()` passes it to `macOSNativeHide()`:
+
+- accessory: apply `Accessory`, call `unhideWithoutActivation`, call `deactivate`, then
+  `applicationBecameAccessory()`;
+- regular: apply `Regular`, then call `hide:`.
 
 - [ ] **Step 3: Run the native and controller tests**
 

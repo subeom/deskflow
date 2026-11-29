@@ -121,16 +121,73 @@ bool isOSXIncreaseContrast()
   return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldIncreaseContrast];
 }
 
-void forceAppActive()
+const char *macOSActivationPolicyText(
+    NSApplicationActivationPolicy policy
+)
 {
-  [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
-  [[NSApplication sharedApplication] setActivationPolicy:NSApplicationActivationPolicyRegular];
+  switch (policy) {
+  case NSApplicationActivationPolicyRegular:
+    return "regular";
+  case NSApplicationActivationPolicyAccessory:
+    return "accessory";
+  case NSApplicationActivationPolicyProhibited:
+    return "prohibited";
+  }
+  return "unknown";
 }
 
-void macOSNativeHide()
+void setMacOSActivationPolicy(bool accessory, const QString &reason)
 {
-  [NSApp hide:nil];
-  [[NSApplication sharedApplication] setActivationPolicy:NSApplicationActivationPolicyAccessory];
+  NSApplication *const application =
+      [NSApplication sharedApplication];
+  const auto before = application.activationPolicy;
+  const bool hiddenBefore = static_cast<bool>(application.hidden);
+  const auto requested =
+      accessory
+          ? NSApplicationActivationPolicyAccessory
+          : NSApplicationActivationPolicyRegular;
+  const bool applied =
+      before == requested ||
+      [application setActivationPolicy:requested];
+  qInfo(
+      "macOS application policy: reason=%s requested=%s before=%s after=%s hidden_before=%s hidden_after=%s applied=%s",
+      qPrintable(reason),
+      macOSActivationPolicyText(requested),
+      macOSActivationPolicyText(before),
+      macOSActivationPolicyText(application.activationPolicy),
+      hiddenBefore ? "true" : "false",
+      application.hidden ? "true" : "false",
+      applied ? "true" : "false"
+  );
+}
+
+void forceAppActive(bool accessory)
+{
+  setMacOSActivationPolicy(
+      accessory, QStringLiteral("show-main-window")
+  );
+  [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
+}
+
+void macOSNativeHide(bool accessory)
+{
+  setMacOSActivationPolicy(
+      accessory, QStringLiteral("hide-main-window")
+  );
+  NSApplication *const application =
+      [NSApplication sharedApplication];
+  if (accessory) {
+    [application unhideWithoutActivation];
+    [application deactivate];
+  } else {
+    [application hide:nil];
+  }
+  qInfo(
+      "macOS application hide: mode=%s hidden=%s active=%s",
+      accessory ? "overlay-unhide" : "legacy-hide",
+      application.hidden ? "true" : "false",
+      application.active ? "true" : "false"
+  );
 }
 
 static NSApplicationTerminateReply deskflow_applicationShouldTerminate(id self, SEL _cmd, NSApplication *sender)

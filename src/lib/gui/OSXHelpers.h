@@ -20,8 +20,9 @@ bool isOSXInterfaceStyleDark();
 bool isOSXReduceTransparency();
 bool isOSXReduceMotion();
 bool isOSXIncreaseContrast();
-void forceAppActive();
-void macOSNativeHide();
+void setMacOSActivationPolicy(bool accessory, const QString &reason);
+void forceAppActive(bool accessory);
+void macOSNativeHide(bool accessory);
 //! Brackets Qt's synchronous native termination handling so its close events retain the request's intent.
 void installQuitHandler(
     std::function<bool(bool systemShuttingDown)> shouldQuit, std::function<void()> nativeQuitRequestFinished

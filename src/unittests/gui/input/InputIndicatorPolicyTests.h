@@ -21,6 +21,7 @@ private Q_SLOTS:
   void nonCoreTriggerSafetyHides();
   void accessibilityProbeRejectsOwnApplication();
   void accessibilityProbeAcceptsExternalApplication();
+  void applicationPolicyRequiresEnabledFullScreenOverlay();
 #ifdef Q_OS_MACOS
   void accessibilityCandidateUsesFrontmostWhenSystemLookupFails();
   void accessibilityCandidatesAvoidDuplicatePids();

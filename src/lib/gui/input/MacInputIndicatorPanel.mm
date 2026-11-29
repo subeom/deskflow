@@ -1004,9 +1004,10 @@ void logMacInputIndicatorReattachment(
 )
 {
   qInfo(
-      "input indicator panel reattach: phase=%s activation_policy=%s collection_behavior=0x%llx visible=%s",
+      "input indicator panel reattach: phase=%s activation_policy=%s application_hidden=%s collection_behavior=0x%llx visible=%s",
       phase,
       macInputIndicatorActivationPolicyText(),
+      [[NSApplication sharedApplication] isHidden] ? "true" : "false",
       static_cast<unsigned long long>(behavior),
       visible ? "true" : "false"
   );

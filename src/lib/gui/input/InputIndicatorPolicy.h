@@ -88,6 +88,10 @@ struct PersistentInputIndicatorPolicyInput
 const char *inputIndicatorVisibilityReasonText(
     InputIndicatorVisibilityReason reason
 );
+constexpr bool prefersAccessoryPolicy(bool indicatorEnabled, bool showOverFullScreen)
+{
+  return indicatorEnabled && showOverFullScreen;
+}
 bool inputIndicatorTriggerRequiresActivity(InputIndicatorTrigger trigger);
 std::optional<int64_t> macAccessibilityProbeTargetPid(
     std::optional<int64_t> frontmostApplicationPid,

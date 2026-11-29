@@ -214,9 +214,31 @@ follower/motion state, or present a logically hidden indicator.
 The overlay also sets `canHide=NO` and `hidesOnDeactivate=NO`, so the native application Hide command cannot
 hide this separate panel outside the explicit indicator visibility policy.
 
+## Full-screen overlay application policy
+
+An `NSPanel` collection behavior is applied in the context of the process that owns it. While the input
+indicator and **Show over full screen** are both enabled, Deskflow therefore keeps the application activation
+policy at `Accessory` at all times, including while the main settings window is shown. The pure policy is
+`indicatorEnabled && showOverFullScreen`; either switch returning false restores `Regular` and the legacy
+hide behavior.
+
+The startup, live-settings, show-main-window, and hide-main-window paths all apply this process policy.
+`showAndActivate()` activates the main window without forcing `Regular`. The overlay hide sequence is:
+
+1. hide the main QWidget;
+2. keep/apply `Accessory`;
+3. call `unhideWithoutActivation` so app-wide hidden state cannot suppress overlay windows;
+4. deactivate Deskflow so keyboard focus returns to the preceding application;
+5. reattach the existing logically visible indicator panel.
+
+When the process-level overlay policy is disabled, the legacy branch applies `Regular` and calls
+`NSApp hide:`. Tests intercept the native `hide:`, `unhideWithoutActivation`, and `deactivate` messages to
+prove the branch without relying on screen pixels.
+
 Diagnostic logs for this path contain only the activation policy (`regular`, `accessory`, or `prohibited`),
-the collection-behavior mask, and the visible flag before/after. They contain no PID, cursor coordinates,
-screen geometry, computer names, or input text.
+the collection-behavior mask, the application-hidden state, and the panel-visible flag before/after. Policy
+transition logs additionally contain only a fixed reason and requested/before/after policy. They contain no
+PID, cursor coordinates, screen geometry, computer names, or input text.
 
 ## The one-time re-grant
 

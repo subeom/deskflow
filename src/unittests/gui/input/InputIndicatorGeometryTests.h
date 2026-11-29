@@ -104,6 +104,8 @@ private Q_SLOTS:
   void catStartleFurAndGlowStayInsideRotatingCanvas();
   void catPanelLifecycleKeepsSingleTransparentBacking();
   void companionPanelShowOverFullScreenControlsCollectionBehavior();
+  void applicationPolicyStaysAccessoryWhileMainWindowShows();
+  void applicationPolicyHideUsesOverlayUnhideBranch();
   void catPanelIdleGrowthResizesAndClearsSameBacking();
   void catPanelIdleGrowthResetKeepsAnchorEveryFrame();
   void catPanelIdleGrowthLiveMaximumRescalesWithoutTeleport();

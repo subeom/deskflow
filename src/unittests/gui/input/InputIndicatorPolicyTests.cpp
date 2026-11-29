@@ -252,6 +252,14 @@ void InputIndicatorPolicyTests::safeStateShowsKnownSource()
   QCOMPARE(decision.dwell, std::chrono::milliseconds{1500});
 }
 
+void InputIndicatorPolicyTests::applicationPolicyRequiresEnabledFullScreenOverlay()
+{
+  QVERIFY(prefersAccessoryPolicy(true, true));
+  QVERIFY(!prefersAccessoryPolicy(false, true));
+  QVERIFY(!prefersAccessoryPolicy(true, false));
+  QVERIFY(!prefersAccessoryPolicy(false, false));
+}
+
 void InputIndicatorPolicyTests::unknownAndNotEditableFocusCanShow_data()
 {
   QTest::addColumn<int>("focus");

@@ -5,6 +5,8 @@
 
 #include "InputIndicatorGeometryTests.h"
 
+#include "common/Settings.h"
+#include "gui/MainWindow.h"
 #include "gui/input/InputIndicatorGeometry.h"
 #include "gui/input/MacInputIndicatorCatArtwork.h"
 #include "gui/input/MacInputIndicatorCompanionArtwork.h"
@@ -12,8 +14,10 @@
 
 #import <AppKit/AppKit.h>
 #import <CoreText/CoreText.h>
+#import <objc/runtime.h>
 
 #include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -25,7 +29,115 @@
 
 using namespace deskflow::gui::input;
 
+struct MainWindowTestAccess
+{
+  static void showAndActivate(MainWindow &window)
+  {
+    window.showAndActivate();
+  }
+
+  static void hide(MainWindow &window)
+  {
+    window.hide();
+  }
+};
+
 namespace {
+
+static int sNativeHideCalls = 0;
+static int sNativeUnhideWithoutActivationCalls = 0;
+static int sNativeDeactivateCalls = 0;
+
+void recordNativeHide(id, SEL, id)
+{
+  ++sNativeHideCalls;
+}
+
+void recordNativeUnhideWithoutActivation(id, SEL)
+{
+  ++sNativeUnhideWithoutActivationCalls;
+}
+
+void recordNativeDeactivate(id, SEL)
+{
+  ++sNativeDeactivateCalls;
+}
+
+class NativeApplicationHideSpy
+{
+public:
+  NativeApplicationHideSpy()
+      : m_hideMethod(class_getInstanceMethod(
+            [NSApplication class], @selector(hide:)
+        )),
+        m_unhideMethod(class_getInstanceMethod(
+            [NSApplication class], @selector(unhideWithoutActivation)
+        )),
+        m_deactivateMethod(class_getInstanceMethod(
+            [NSApplication class], @selector(deactivate)
+        ))
+  {
+    sNativeHideCalls = 0;
+    sNativeUnhideWithoutActivationCalls = 0;
+    sNativeDeactivateCalls = 0;
+    m_originalHide = method_setImplementation(
+        m_hideMethod, reinterpret_cast<IMP>(recordNativeHide)
+    );
+    m_originalUnhide = method_setImplementation(
+        m_unhideMethod,
+        reinterpret_cast<IMP>(recordNativeUnhideWithoutActivation)
+    );
+    m_originalDeactivate = method_setImplementation(
+        m_deactivateMethod,
+        reinterpret_cast<IMP>(recordNativeDeactivate)
+    );
+  }
+
+  ~NativeApplicationHideSpy()
+  {
+    method_setImplementation(m_hideMethod, m_originalHide);
+    method_setImplementation(m_unhideMethod, m_originalUnhide);
+    method_setImplementation(m_deactivateMethod, m_originalDeactivate);
+  }
+
+private:
+  Method m_hideMethod = nullptr;
+  Method m_unhideMethod = nullptr;
+  Method m_deactivateMethod = nullptr;
+  IMP m_originalHide = nullptr;
+  IMP m_originalUnhide = nullptr;
+  IMP m_originalDeactivate = nullptr;
+};
+
+bool isolateMainWindowPolicyTestState()
+{
+  static QTemporaryDir directory;
+  static bool initialized = false;
+  if (!directory.isValid()) {
+    return false;
+  }
+  if (initialized) {
+    return true;
+  }
+  const auto config = directory.filePath(QStringLiteral("config"));
+  const auto state = directory.filePath(QStringLiteral("state"));
+  const auto temp = directory.filePath(QStringLiteral("tmp"));
+  if (!QDir().mkpath(config) || !QDir().mkpath(state) ||
+      !QDir().mkpath(temp)) {
+    return false;
+  }
+  qputenv("XDG_CONFIG_HOME", config.toUtf8());
+  qputenv("XDG_STATE_HOME", state.toUtf8());
+  qputenv("TMPDIR", temp.toUtf8());
+  Settings::setSettingsFile(
+      QDir(config).filePath(QStringLiteral("Deskflow.conf"))
+  );
+  Settings::setStateFile(
+      QDir(state).filePath(QStringLiteral("Deskflow.state"))
+  );
+  initialized = true;
+  return true;
+}
 
 constexpr double kHaloHueRatioTolerance = 0.06;
 
@@ -10515,6 +10627,172 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     QCOMPARE(view.window, window);
     QCOMPARE(catPanelCount(), 1);
   }
+}
+
+void InputIndicatorGeometryTests::applicationPolicyStaysAccessoryWhileMainWindowShows()
+{
+  QVERIFY(isolateMainWindowPolicyTestState());
+  const auto indicatorEnabled =
+      Settings::value(Settings::Gui::InputIndicatorEnabled);
+  const auto showOverFullScreen =
+      Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto tlsEnabled =
+      Settings::value(Settings::Security::TlsEnabled);
+  const auto restoreSettings = qScopeGuard([&] {
+    Settings::setValue(Settings::Gui::InputIndicatorEnabled, indicatorEnabled);
+    Settings::setValue(
+        Settings::Gui::InputIndicatorShowOverFullScreen,
+        showOverFullScreen
+    );
+    Settings::setValue(Settings::Security::TlsEnabled, tlsEnabled);
+  });
+  Settings::setValue(Settings::Gui::InputIndicatorEnabled, true);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, true);
+  Settings::setValue(Settings::Security::TlsEnabled, false);
+
+  NSApplication *const application =
+      [NSApplication sharedApplication];
+  const auto originalActivationPolicy =
+      application.activationPolicy;
+  const bool originallyHidden = static_cast<bool>(application.hidden);
+  const bool originallyActive = static_cast<bool>(application.active);
+  const auto restoreApplication = qScopeGuard([&] {
+    [application setActivationPolicy:originalActivationPolicy];
+    if (originallyHidden) {
+      [application hide:nil];
+    } else {
+      [application unhideWithoutActivation];
+    }
+    if (originallyActive) {
+      [application activateIgnoringOtherApps:YES];
+    } else {
+      [application deactivate];
+    }
+  });
+  QVERIFY([application setActivationPolicy:NSApplicationActivationPolicyRegular]);
+
+  MainWindow window;
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyAccessory
+  );
+
+  QVERIFY([application setActivationPolicy:NSApplicationActivationPolicyRegular]);
+  MainWindowTestAccess::showAndActivate(window);
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyAccessory
+  );
+  QVERIFY(window.isVisible());
+
+  Settings::setValue(
+      Settings::Gui::InputIndicatorShowOverFullScreen, false
+  );
+  QCoreApplication::processEvents();
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyRegular
+  );
+
+  Settings::setValue(
+      Settings::Gui::InputIndicatorShowOverFullScreen, true
+  );
+  QCoreApplication::processEvents();
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyAccessory
+  );
+
+  Settings::setValue(
+      Settings::Gui::InputIndicatorEnabled, false
+  );
+  QCoreApplication::processEvents();
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyRegular
+  );
+
+  Settings::setValue(
+      Settings::Gui::InputIndicatorEnabled, true
+  );
+  QCoreApplication::processEvents();
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyAccessory
+  );
+}
+
+void InputIndicatorGeometryTests::applicationPolicyHideUsesOverlayUnhideBranch()
+{
+  QVERIFY(isolateMainWindowPolicyTestState());
+  const auto indicatorEnabled =
+      Settings::value(Settings::Gui::InputIndicatorEnabled);
+  const auto showOverFullScreen =
+      Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto tlsEnabled =
+      Settings::value(Settings::Security::TlsEnabled);
+  const auto restoreSettings = qScopeGuard([&] {
+    Settings::setValue(Settings::Gui::InputIndicatorEnabled, indicatorEnabled);
+    Settings::setValue(
+        Settings::Gui::InputIndicatorShowOverFullScreen,
+        showOverFullScreen
+    );
+    Settings::setValue(Settings::Security::TlsEnabled, tlsEnabled);
+  });
+  Settings::setValue(Settings::Gui::InputIndicatorEnabled, true);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, true);
+  Settings::setValue(Settings::Security::TlsEnabled, false);
+
+  NSApplication *const application =
+      [NSApplication sharedApplication];
+  const auto originalActivationPolicy =
+      application.activationPolicy;
+  const bool originallyHidden = static_cast<bool>(application.hidden);
+  const bool originallyActive = static_cast<bool>(application.active);
+  const auto restoreApplication = qScopeGuard([&] {
+    [application setActivationPolicy:originalActivationPolicy];
+    if (originallyHidden) {
+      [application hide:nil];
+    } else {
+      [application unhideWithoutActivation];
+    }
+    if (originallyActive) {
+      [application activateIgnoringOtherApps:YES];
+    } else {
+      [application deactivate];
+    }
+  });
+
+  MainWindow window;
+  MainWindowTestAccess::showAndActivate(window);
+  {
+    NativeApplicationHideSpy hideSpy;
+    MainWindowTestAccess::hide(window);
+    QCOMPARE(sNativeHideCalls, 0);
+    QCOMPARE(sNativeUnhideWithoutActivationCalls, 1);
+    QCOMPARE(sNativeDeactivateCalls, 1);
+  }
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyAccessory
+  );
+  QVERIFY(!window.isVisible());
+
+  Settings::setValue(
+      Settings::Gui::InputIndicatorShowOverFullScreen, false
+  );
+  QCoreApplication::processEvents();
+  {
+    NativeApplicationHideSpy hideSpy;
+    MainWindowTestAccess::hide(window);
+    QCOMPARE(sNativeHideCalls, 1);
+    QCOMPARE(sNativeUnhideWithoutActivationCalls, 0);
+    QCOMPARE(sNativeDeactivateCalls, 0);
+  }
+  QCOMPARE(
+      application.activationPolicy,
+      NSApplicationActivationPolicyRegular
+  );
 }
 
 void InputIndicatorGeometryTests::catPanelIdleGrowthResizesAndClearsSameBacking()

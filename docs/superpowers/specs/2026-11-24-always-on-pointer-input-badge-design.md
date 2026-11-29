@@ -150,6 +150,14 @@ required for visibility.
    without replacing the panel or resetting follower state. The panel opts out of
    application-wide Hide (`canHide=NO`) and deactivation hiding
    (`hidesOnDeactivate=NO`); explicit indicator visibility still calls `orderOut`.
+10. While the indicator and **Show over full screen** are enabled, the owning
+    Deskflow process remains `NSApplicationActivationPolicyAccessory`, even
+    while the main settings window is visible. Startup, live settings, show,
+    and hide derive this state from
+    `prefersAccessoryPolicy(enabled, showOverFullScreen)`. Overlay hide clears
+    app-wide hidden state with `unhideWithoutActivation` and relinquishes focus
+    with `deactivate` after the main QWidget is hidden; the legacy `NSApp hide:`
+    path is used only when this policy is disabled.
 
 ## Motion
 
