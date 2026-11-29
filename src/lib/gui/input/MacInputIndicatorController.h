@@ -41,6 +41,7 @@ public:
     std::function<void(int)> panelSetFollowSpeed;
     std::function<void(double)> panelSetIdleGrowthMaxScale;
     std::function<void(bool)> panelSetShowOverFullScreen;
+    std::function<void()> panelReattach;
     std::function<void()> panelHide;
     std::function<MacInputPointerMonitorHandle(
         std::function<void()>
@@ -58,6 +59,7 @@ public:
   }
 
 public Q_SLOTS:
+  void applicationBecameAccessory();
   void inputIndicatorActivityReceived(const deskflow::input::InputIndicatorActivity &activity);
   void inputIndicatorLocalChanged(bool local);
   void inputIndicatorActivityInvalidated();
@@ -114,6 +116,7 @@ private:
   std::function<void(int)> m_panelSetFollowSpeed;
   std::function<void(double)> m_panelSetIdleGrowthMaxScale;
   std::function<void(bool)> m_panelSetShowOverFullScreen;
+  std::function<void()> m_panelReattach;
   std::function<void()> m_panelHide;
   std::function<MacInputPointerMonitorHandle(
       std::function<void()>

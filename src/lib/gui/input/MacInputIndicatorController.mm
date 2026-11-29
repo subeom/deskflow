@@ -129,6 +129,14 @@ MacInputIndicatorController::MacInputIndicatorController(
                                            m_panel->setShowOverFullScreen(enabled);
                                          }
                                        };
+  m_panelReattach =
+      dependencies.panelReattach
+          ? std::move(dependencies.panelReattach)
+          : [this] {
+              if (m_panel) {
+                m_panel->reattach();
+              }
+            };
   m_panelHide =
       dependencies.panelHide
           ? std::move(dependencies.panelHide)
@@ -178,6 +186,16 @@ MacInputIndicatorController::~MacInputIndicatorController()
   m_fallbackTimer.stop();
   destroyMonitors();
   hide();
+}
+
+void MacInputIndicatorController::applicationBecameAccessory()
+{
+  if (!m_effectiveEnabled || !m_panelConfigured || !m_panelVisible) {
+    return;
+  }
+  if (m_panelReattach) {
+    m_panelReattach();
+  }
 }
 
 void MacInputIndicatorController::settingsChanged(const QString &key)

@@ -13,6 +13,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreText/CoreText.h>
 
+#include <QScopeGuard>
 #include <QTest>
 
 #include <algorithm>
@@ -10418,13 +10419,28 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
 {
   using Source = deskflow::input::InputIndicatorSource;
   const auto fixedCursor = fixedPanelTestPointer();
-  NSWindowCollectionBehavior enabledBehavior = NSWindowCollectionBehaviorTransient |
+  NSWindowCollectionBehavior enabledBehavior = NSWindowCollectionBehaviorStationary |
                                                NSWindowCollectionBehaviorCanJoinAllSpaces |
                                                NSWindowCollectionBehaviorFullScreenAuxiliary;
   if (@available(macOS 13.0, *)) {
     enabledBehavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
   }
   const NSWindowCollectionBehavior disabledBehavior = NSWindowCollectionBehaviorTransient;
+  QVERIFY(!(enabledBehavior & NSWindowCollectionBehaviorTransient));
+  QVERIFY(enabledBehavior & NSWindowCollectionBehaviorStationary);
+  QVERIFY(!(enabledBehavior & NSWindowCollectionBehaviorManaged));
+  if (@available(macOS 13.0, *)) {
+    QVERIFY(!(enabledBehavior & NSWindowCollectionBehaviorAuxiliary));
+  }
+  NSApplication *const application =
+      [NSApplication sharedApplication];
+  const auto originalActivationPolicy =
+      application.activationPolicy;
+  const auto restoreActivationPolicy =
+      qScopeGuard([application, originalActivationPolicy] {
+        [application setActivationPolicy:originalActivationPolicy];
+      });
+  QVERIFY([application setActivationPolicy:NSApplicationActivationPolicyAccessory]);
   const InputIndicatorCompanion companions[] = {
       InputIndicatorCompanion::Cat,
       InputIndicatorCompanion::Dog,
@@ -10454,6 +10470,7 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     QVERIFY(view);
     NSWindow *window = view.window;
     QVERIFY(window);
+    QVERIFY(!window.canHide);
     QCOMPARE(window.collectionBehavior, enabledBehavior);
     QCOMPARE(catPanelCount(), 1);
 
@@ -10461,6 +10478,7 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     panel.setShowOverFullScreen(false);
     QCOMPARE(invalidations, invalidationsBeforeDisable + 1);
     QCOMPARE(window.collectionBehavior, disabledBehavior);
+    QTRY_VERIFY_WITH_TIMEOUT(window.visible, 1000);
     QCOMPARE(catPanelView(), view);
     QCOMPARE(view.window, window);
     QCOMPARE(catPanelCount(), 1);
@@ -10484,10 +10502,18 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     QCOMPARE(window.collectionBehavior, enabledBehavior);
     QVERIFY(panel.move(options.position).visible);
     QVERIFY(window.visible);
+    panel.reattach();
+    QTRY_VERIFY_WITH_TIMEOUT(window.visible, 1000);
     QCOMPARE(catPanelView(), view);
     QCOMPARE(view.window, window);
     QCOMPARE(catPanelCount(), 1);
+
+    panel.reattach();
     panel.hide();
+    QTest::qWait(25);
+    QVERIFY(!window.visible);
+    QCOMPARE(view.window, window);
+    QCOMPARE(catPanelCount(), 1);
   }
 }
 

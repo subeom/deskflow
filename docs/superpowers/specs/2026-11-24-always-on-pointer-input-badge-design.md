@@ -141,10 +141,15 @@ required for visibility.
    needed and resets the follower. On the next pointer frame, the panel calls
    `orderFrontRegardless` even if `NSPanel.isVisible` is already true, then
    snaps to the current target. On macOS 13+ the full-screen setting keeps
-   `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Transient`;
+   `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Stationary`;
    older macOS uses the same set without `CanJoinAllApplications`. It does not
-   raise the level or use a private API. A live setting change invalidates the
-   existing presentation path without replacing the panel.
+   raise the level or use a private API. The panel is reattached once Deskflow
+   changes to the Accessory activation policy: the same window is ordered out,
+   receives the saved behavior, and is ordered front on the next event-loop
+   turn. A live setting change invalidates and reattaches that same presentation
+   without replacing the panel or resetting follower state. The panel opts out of
+   application-wide Hide (`canHide=NO`) and deactivation hiding
+   (`hidesOnDeactivate=NO`); explicit indicator visibility still calls `orderOut`.
 
 ## Motion
 

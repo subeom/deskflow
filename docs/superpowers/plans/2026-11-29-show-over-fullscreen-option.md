@@ -2,9 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC. Follow-up: v2.0.18 missed cross-application full-screen membership; v2.0.20 adds that AppKit bit.
+**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC. Follow-up: v2.0.18 missed cross-application membership; v2.0.20 added that bit but retained `Transient`; v2.0.22 uses `Stationary` and reattaches after the app becomes Accessory.
 
-**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes only `NSWindow.collectionBehavior` on its owned `NSPanel`; on macOS 13+ true uses `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Transient`, while false leaves `Transient` only. A live change invalidates presentation so the existing move path orders the same window forward; no duplicate panel or follower-state reset is introduced.
+**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes `NSWindow.collectionBehavior` on its owned `NSPanel`; on macOS 13+ true uses `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Stationary`, while false leaves `Transient` only. After `macOSNativeHide()` switches Deskflow to Accessory, the controller reattaches the same visible panel by ordering it out, applying the saved behavior, and ordering it front on the next event-loop turn. Live changes use the same reattachment path. No duplicate panel or follower-state reset is introduced.
+The overlay opts out of application-wide Hide with `canHide=NO` and remains independent of app deactivation with `hidesOnDeactivate=NO`.
 
 **Tech Stack:** C++20, Objective-C++, Qt 6.12/QSettings/QTest, AppKit `NSPanel`/`NSWindowCollectionBehavior`, CMake/Ninja/CTest, `gh` and the established dedicated-Qt macOS signing/packaging scripts.
 
@@ -26,7 +27,7 @@
 ## Safety and invariants
 
 - Missing setting is `true`; v2.0.16 behavior is preserved.
-- False removes `CanJoinAllApplications`, `CanJoinAllSpaces`, and `FullScreenAuxiliary`. `Transient` remains.
+- False removes `CanJoinAllApplications`, `CanJoinAllSpaces`, `FullScreenAuxiliary`, and `Stationary`. `Transient` remains.
 - Do not change panel level, `ignoresMouseEvents`, `sharingType`, `hasShadow`, collection state, content view, timer cadence, position, scale, opacity, or animation.
 - Do not access the installed Deskflow during Phase 1. No push/tag/release/install before the source commit and source gates pass.
 - No upstream push, PR, force, tag overwrite, or Windows artifact reuse/renaming.
@@ -289,9 +290,9 @@ NSWindowCollectionBehavior
 allSpaceBehavior()
 {
   auto behavior =
+      NSWindowCollectionBehaviorStationary |
       NSWindowCollectionBehaviorCanJoinAllSpaces |
-      NSWindowCollectionBehaviorFullScreenAuxiliary |
-      NSWindowCollectionBehaviorTransient;
+      NSWindowCollectionBehaviorFullScreenAuxiliary;
   if (@available(macOS 13.0, *)) {
     behavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
   }
@@ -366,7 +367,10 @@ macInputIndicatorCollectionBehavior(
     bool showOverFullScreen
 )
 {
-  auto behavior = NSWindowCollectionBehaviorTransient;
+  auto behavior =
+      showOverFullScreen
+          ? NSWindowCollectionBehaviorStationary
+          : NSWindowCollectionBehaviorTransient;
   if (showOverFullScreen) {
     behavior |= NSWindowCollectionBehaviorCanJoinAllSpaces |
         NSWindowCollectionBehaviorFullScreenAuxiliary;
@@ -396,12 +400,25 @@ void MacInputIndicatorPanel::setShowOverFullScreen(
     bool enabled
 )
 {
-  [m_impl->panel setCollectionBehavior:
-      macInputIndicatorCollectionBehavior(enabled)];
+  const auto behavior =
+      macInputIndicatorCollectionBehavior(enabled);
+  if (m_impl->panel.collectionBehavior == behavior) {
+    return;
+  }
+  m_impl->showOverFullScreen = enabled;
+  m_impl->reattach(
+      static_cast<bool>(m_impl->panel.visible)
+  );
+  if (m_impl->presentationInvalidated) {
+    m_impl->presentationInvalidated();
+  }
 }
 ```
 
-The setter does not order out, order front, reset follower/pursuit, resize, redraw, or mutate activeSpace state.
+`Impl::reattach(shouldPresent)` orders a visible panel out, applies the saved behavior, and schedules
+`orderFrontRegardless` on the next event-loop turn. A generation invalidated by `hide()` prevents a queued
+reattach from resurrecting a deliberately hidden panel. The setter does not reset follower/pursuit state,
+resize, redraw, recreate the view, or set `m_panelConfigured=false`.
 
 Controller dependencies:
 
@@ -416,7 +433,10 @@ State:
 bool m_showOverFullScreen = true;
 ```
 
-Initialize from `Settings`, pass in options, and in `settingsChanged` forward to the panel plus a single `movePointerBadge()` only to preserve the existing live wake-up pattern. Do not set `m_panelConfigured=false` and do not call `hide()/show()`.
+Initialize from `Settings`, pass in options, and in `settingsChanged` forward to the panel plus the existing
+`movePointerBadge()` wake-up. Add `applicationBecameAccessory()` with a `panelReattach` dependency; invoke it
+exactly once from `MainWindow::hide()` after `macOSNativeHide()` when the panel is logically visible. Do not
+set `m_panelConfigured=false` and do not call `hide()/show()` from the Accessory callback.
 
 - [ ] **Step 3: Run the native and controller tests**
 

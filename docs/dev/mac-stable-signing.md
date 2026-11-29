@@ -199,15 +199,24 @@ installation is current.
 ## macOS full-screen indicator overlay
 
 The input indicator is an overlay owned by Deskflow and shown while another app owns a full-screen Space.
-On macOS 13 and newer its panel therefore combines `Transient`, `CanJoinAllSpaces`, `FullScreenAuxiliary`,
-and `CanJoinAllApplications`. The last behavior is the cross-application membership required for floating
-windows and system overlays. `FullScreenAuxiliary` by itself only describes auxiliary windows of a full-screen
-window in the same application and was insufficient in Deskflow 2.0.18.
+When **Show over full screen** is enabled on macOS 13 and newer, its panel combines `Stationary`,
+`CanJoinAllSpaces`, `FullScreenAuxiliary`, and `CanJoinAllApplications`. The cross-application behavior lets
+the floating overlay join another app's full-screen Space, while `Stationary` keeps that overlay unaffected
+by Space and Exposé membership changes. Deskflow 2.0.18 omitted `CanJoinAllApplications`; 2.0.20 added it
+but retained `Transient`, which the later physical test still failed to show over another app.
 
 Do not add `Auxiliary` (`1 << 17`) alongside `CanJoinAllApplications` (`1 << 18`): AppKit defines those two
-Stage Manager behaviors as mutually exclusive. Disabling **Show over full screen** must leave `Transient`
-only. A live change preserves the existing panel and WindowServer presents that same window again through the
-controller's move/invalidation path.
+Stage Manager behaviors as mutually exclusive. Disabling **Show over full screen** leaves `Transient` only.
+After the main window hides, Deskflow changes its activation policy to Accessory and explicitly reattaches the
+same visible panel: order out, set the saved behavior, then order front on the next event-loop turn. Live
+behavior changes use the same path. The reattachment does not create a panel, hide its logical state, reset
+follower/motion state, or present a logically hidden indicator.
+The overlay also sets `canHide=NO` and `hidesOnDeactivate=NO`, so the native application Hide command cannot
+hide this separate panel outside the explicit indicator visibility policy.
+
+Diagnostic logs for this path contain only the activation policy (`regular`, `accessory`, or `prohibited`),
+the collection-behavior mask, and the visible flag before/after. They contain no PID, cursor coordinates,
+screen geometry, computer names, or input text.
 
 ## The one-time re-grant
 

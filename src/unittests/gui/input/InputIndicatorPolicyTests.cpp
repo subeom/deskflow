@@ -96,6 +96,13 @@ struct MacInputIndicatorControllerTestAccess
     controller.movePointerBadge();
   }
 
+  static void applicationBecameAccessory(
+      MacInputIndicatorController &controller
+  )
+  {
+    controller.applicationBecameAccessory();
+  }
+
   static void setEnabled(
       MacInputIndicatorController &controller, bool enabled
   )
@@ -133,6 +140,13 @@ struct MacInputIndicatorControllerTestAccess
   {
     return controller.m_panel != nullptr;
   }
+
+  static bool panelVisible(
+      const MacInputIndicatorController &controller
+  )
+  {
+    return controller.m_panelVisible;
+  }
 };
 #endif
 
@@ -157,6 +171,7 @@ struct PersistentControllerHarness
   std::vector<int> speedUpdates;
   std::vector<double> idleGrowthMaxUpdates;
   std::vector<bool> showOverFullScreenUpdates;
+  int reattachments = 0;
   std::vector<InputIndicatorPosition> movePositions;
   std::function<void()> pointerMoved;
 
@@ -191,6 +206,7 @@ struct PersistentControllerHarness
         };
     result.panelSetIdleGrowthMaxScale = [this](double maximumScale) { idleGrowthMaxUpdates.push_back(maximumScale); };
     result.panelSetShowOverFullScreen = [this](bool enabled) { showOverFullScreenUpdates.push_back(enabled); };
+    result.panelReattach = [this] { ++reattachments; };
     result.pointerMonitorStart =
         [this](std::function<void()> changed) {
           ++pointerMonitorStarts;
@@ -834,6 +850,35 @@ void InputIndicatorPolicyTests::persistentShowOverFullScreenUpdatesWithoutReconf
   MacInputIndicatorController defaultController(nullptr, defaultHarness.dependencies());
   MacInputIndicatorControllerTestAccess::arm(defaultController);
   QVERIFY(defaultHarness.presentations.back().showOverFullScreen);
+}
+
+void InputIndicatorPolicyTests::applicationAccessoryTransitionReattachesWithoutReconfigure()
+{
+  const auto original = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto restore =
+      qScopeGuard([&original] { Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, original); });
+
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, true);
+  PersistentControllerHarness harness;
+  MacInputIndicatorController controller(nullptr, harness.dependencies());
+  MacInputIndicatorControllerTestAccess::arm(controller);
+  const auto presentations = harness.presentations.size();
+  const auto moves = harness.moves;
+  const auto hides = harness.hides;
+
+  MacInputIndicatorControllerTestAccess::applicationBecameAccessory(controller);
+
+  QCOMPARE(harness.reattachments, 1);
+  QCOMPARE(harness.presentations.size(), presentations);
+  QCOMPARE(harness.moves, moves);
+  QCOMPARE(harness.hides, hides);
+  QVERIFY(harness.presentations.back().showOverFullScreen);
+  QVERIFY(MacInputIndicatorControllerTestAccess::panelVisible(controller));
+
+  controller.inputIndicatorLocalChanged(false);
+  MacInputIndicatorControllerTestAccess::applicationBecameAccessory(controller);
+  QCOMPARE(harness.reattachments, 1);
+  QVERIFY(!MacInputIndicatorControllerTestAccess::panelVisible(controller));
 }
 
 void InputIndicatorPolicyTests::persistentPositionModeUpdatesWithoutPanelReconfigure()

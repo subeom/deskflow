@@ -43,6 +43,7 @@ private Q_SLOTS:
   void persistentFollowSpeedUpdatesWithoutReconfigure();
   void persistentIdleGrowthMaximumUpdatesWithoutReconfigure();
   void persistentShowOverFullScreenUpdatesWithoutReconfigure();
+  void applicationAccessoryTransitionReattachesWithoutReconfigure();
   void persistentPositionModeUpdatesWithoutPanelReconfigure();
   void persistentCompanionChoiceUpdatesPanel();
   void persistentFeatureOffStopsAndHides();

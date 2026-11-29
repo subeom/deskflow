@@ -2019,6 +2019,9 @@ void MainWindow::hide()
   QMainWindow::hide();
 #ifdef Q_OS_MACOS
   macOSNativeHide();
+  if (m_inputIndicatorController) {
+    m_inputIndicatorController->applicationBecameAccessory();
+  }
 #endif
   m_actionRestore->setVisible(true);
   m_actionMinimize->setVisible(false);

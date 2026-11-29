@@ -13,6 +13,9 @@
 #include <AppKit/AppKit.h>
 #include <CoreText/CoreText.h>
 
+#include <QDebug>
+#include <QTimer>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -970,7 +973,10 @@ namespace {
 
 NSWindowCollectionBehavior macInputIndicatorCollectionBehavior(bool showOverFullScreen)
 {
-  NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorTransient;
+  NSWindowCollectionBehavior behavior =
+      showOverFullScreen
+          ? NSWindowCollectionBehaviorStationary
+          : NSWindowCollectionBehaviorTransient;
   if (showOverFullScreen) {
     behavior = behavior | NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     if (@available(macOS 13.0, *)) {
@@ -978,6 +984,32 @@ NSWindowCollectionBehavior macInputIndicatorCollectionBehavior(bool showOverFull
     }
   }
   return behavior;
+}
+
+const char *macInputIndicatorActivationPolicyText()
+{
+  switch ([[NSApplication sharedApplication] activationPolicy]) {
+  case NSApplicationActivationPolicyRegular:
+    return "regular";
+  case NSApplicationActivationPolicyAccessory:
+    return "accessory";
+  case NSApplicationActivationPolicyProhibited:
+    return "prohibited";
+  }
+  return "unknown";
+}
+
+void logMacInputIndicatorReattachment(
+    const char *phase, NSWindowCollectionBehavior behavior, bool visible
+)
+{
+  qInfo(
+      "input indicator panel reattach: phase=%s activation_policy=%s collection_behavior=0x%llx visible=%s",
+      phase,
+      macInputIndicatorActivationPolicyText(),
+      static_cast<unsigned long long>(behavior),
+      visible ? "true" : "false"
+  );
 }
 
 std::vector<InputIndicatorRect> screenRects()
@@ -1063,6 +1095,7 @@ struct MacInputIndicatorPanel::Impl
     [panel setBackgroundColor:[NSColor clearColor]];
     [panel setIgnoresMouseEvents:YES];
     [panel setHidesOnDeactivate:NO];
+    [panel setCanHide:NO];
     [panel setHasShadow:NO];
     [panel setMovable:NO];
     [panel setBecomesKeyOnlyIfNeeded:NO];
@@ -1097,6 +1130,45 @@ struct MacInputIndicatorPanel::Impl
                         state->owner->presentationInvalidated();
                       }
                     }];
+  }
+
+  void reattach(bool shouldPresent)
+  {
+    const auto behavior =
+        macInputIndicatorCollectionBehavior(showOverFullScreen);
+    logMacInputIndicatorReattachment(
+        "before",
+        panel.collectionBehavior,
+        static_cast<bool>(panel.visible)
+    );
+    const auto generation = ++reattachmentGeneration;
+    if (shouldPresent) {
+      [panel orderOut:nil];
+    }
+    [panel setCollectionBehavior:behavior];
+    activeSpaceChanged = true;
+    if (!shouldPresent) {
+      logMacInputIndicatorReattachment(
+          "applied", behavior, static_cast<bool>(panel.visible)
+      );
+      return;
+    }
+
+    std::weak_ptr<Lifetime> weakLifetime = lifetime;
+    QTimer::singleShot(0, [weakLifetime, generation] {
+      const auto state = weakLifetime.lock();
+      if (!state || !state->active || !state->owner ||
+          state->owner->reattachmentGeneration != generation) {
+        return;
+      }
+      auto *owner = state->owner;
+      [owner->panel orderFrontRegardless];
+      logMacInputIndicatorReattachment(
+          "after",
+          owner->panel.collectionBehavior,
+          static_cast<bool>(owner->panel.visible)
+      );
+    });
   }
 
   ~Impl()
@@ -1136,6 +1208,8 @@ struct MacInputIndicatorPanel::Impl
   std::chrono::steady_clock::time_point lastPointerMovement;
   InputIndicatorIdleGrowthState idleGrowthState;
   bool activeSpaceChanged = true;
+  bool showOverFullScreen = true;
+  uint64_t reattachmentGeneration = 0;
   bool followerInitialized = false;
   bool previousTargetInitialized = false;
   InputIndicatorPoint follower;
@@ -1247,6 +1321,7 @@ bool MacInputIndicatorPanel::show(
       ) /
       100.0;
   m_impl->idleGrowthMaxScale = inputIndicatorIdleGrowthMaximumScale(options.idleGrowthMaxScale);
+  m_impl->showOverFullScreen = options.showOverFullScreen;
   [m_impl->panel setCollectionBehavior:macInputIndicatorCollectionBehavior(options.showOverFullScreen)];
 
   const auto style = macInputIndicatorPanelStyle(options.companion, m_impl->idleGrowthState.scale);
@@ -1313,11 +1388,16 @@ void MacInputIndicatorPanel::setShowOverFullScreen(bool enabled)
   if (m_impl->panel.collectionBehavior == behavior) {
     return;
   }
-  [m_impl->panel setCollectionBehavior:behavior];
-  m_impl->activeSpaceChanged = true;
+  m_impl->showOverFullScreen = enabled;
+  m_impl->reattach(static_cast<bool>(m_impl->panel.visible));
   if (m_impl->presentationInvalidated) {
     m_impl->presentationInvalidated();
   }
+}
+
+void MacInputIndicatorPanel::reattach()
+{
+  m_impl->reattach(true);
 }
 
 MacInputIndicatorPanelMoveResult
@@ -1827,6 +1907,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
 
 void MacInputIndicatorPanel::hide()
 {
+  ++m_impl->reattachmentGeneration;
   [m_impl->panel orderOut:nil];
   m_impl->idleTailMotionState.running = false;
   m_impl->idleTailPaused = false;

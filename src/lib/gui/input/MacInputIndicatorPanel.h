@@ -727,6 +727,7 @@ public:
   void setFollowSpeedPercent(int percent);
   void setIdleGrowthMaxScale(double maximumScale);
   void setShowOverFullScreen(bool enabled);
+  void reattach();
   void hide();
 
 private:
