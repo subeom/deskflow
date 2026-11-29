@@ -6,7 +6,17 @@ set(target gui)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-if(APPLE)
+if(WIN32)
+  set (platform_sources
+    input/InputIndicatorPanel.h
+    input/WindowsInputIndicatorController.cpp
+    input/WindowsInputIndicatorController.h
+    input/WindowsInputIndicatorPanel.cpp
+    input/WindowsInputIndicatorPanel.h
+    input/WindowsInputPointerMonitor.cpp
+    input/WindowsInputPointerMonitor.h
+  )
+elseif(APPLE)
   set (platform_sources
     OSXHelpers.h
     OSXHelpers.mm
@@ -400,6 +410,7 @@ target_sources(${target} PRIVATE
 # advapi32 and the keychain in the Security framework
 if(WIN32)
   target_link_libraries(${target} PUBLIC advapi32)
+  target_link_libraries(${target} PUBLIC app)
 elseif(APPLE)
   find_library(lib_Security Security REQUIRED)
   find_library(lib_CoreFoundation CoreFoundation REQUIRED)

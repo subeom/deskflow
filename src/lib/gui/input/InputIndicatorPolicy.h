@@ -81,7 +81,11 @@ struct InputIndicatorVisibilityDecision
 struct PersistentInputIndicatorPolicyInput
 {
   bool enabled = false;
+  bool coreConnected = true;
   bool isOnComputer = true;
+  bool screenKnown = true;
+  bool focusProtected = false;
+  bool ownApplication = false;
   InputIndicatorSource source = InputIndicatorSource::Unknown;
 };
 

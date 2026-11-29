@@ -21,6 +21,8 @@
 #include "deskflow/ClientApp.h"
 #include "deskflow/Clipboard.h"
 #include "deskflow/DisplayException.h"
+#include "deskflow/ipc/CoreIpc.h"
+#include "deskflow/ipc/InputIndicatorIpc.h"
 #include "deskflow/KeyMap.h"
 #include "deskflow/NativeMonitors.h"
 #include "platform/MSWindowsClipboard.h"
@@ -29,6 +31,7 @@
 #include "platform/MSWindowsKeyState.h"
 #include "platform/MSWindowsMonitors.h"
 #include "platform/MSWindowsScreenSaver.h"
+#include "platform/WindowsInputSource.h"
 
 #include <Shlobj.h>
 #include <algorithm>
@@ -200,6 +203,7 @@ void MSWindowsComputer::enable()
     // watch jump zones
     m_hook.setMode(kHOOK_WATCH_JUMP_ZONE);
   }
+  updateInputIndicatorLocalState();
 }
 
 void MSWindowsComputer::disable()
@@ -234,6 +238,7 @@ void MSWindowsComputer::disable()
   }
 
   m_isOnComputer = m_isPrimary;
+  updateInputIndicatorLocalState();
 }
 
 void MSWindowsComputer::enter()
@@ -264,6 +269,7 @@ void MSWindowsComputer::enter()
   // now on computer
   m_isOnComputer = true;
   setupMouseKeys();
+  updateInputIndicatorLocalState();
 }
 
 bool MSWindowsComputer::canLeave()
@@ -318,6 +324,7 @@ void MSWindowsComputer::leave()
 
   // now off computer
   m_isOnComputer = false;
+  updateInputIndicatorLocalState();
 }
 
 bool MSWindowsComputer::setClipboard(ClipboardID, const IClipboard *src)
@@ -413,6 +420,24 @@ void MSWindowsComputer::setSequenceNumber(uint32_t seqNum)
 bool MSWindowsComputer::isPrimary() const
 {
   return m_isPrimary;
+}
+
+void MSWindowsComputer::updateInputIndicatorLocalState()
+{
+  const bool local =
+      deskflow::platform::isWindowsInputIndicatorLocal(
+          m_isEnabled, m_isOnComputer
+      );
+  deskflow::input::setInputIndicatorLocal(local);
+  if (deskflow::input::isInputIndicatorSubscribed()) {
+    ipcSendInputIndicatorToClient(
+        QLatin1String(
+            deskflow::input::
+                kInputIndicatorLocalCommand
+        ),
+        deskflow::input::encodeInputIndicatorBoolean(local)
+    );
+  }
 }
 
 void *MSWindowsComputer::getEventTarget() const

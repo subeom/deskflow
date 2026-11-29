@@ -26,6 +26,7 @@ private Q_SLOTS:
   void cleanupTestCase();
   void cleanup();
 
+  void crlfHelloRegistersClient();
   void rejectsMissingRegistrationAndWrongCapability();
   void exactCapabilityAuthorizesAndDisconnectRemovesIt();
   void malformedRawSubscriptionNeverAuthorizes();

@@ -8,6 +8,7 @@
 
 #include "deskflow/ipc/InputIndicatorIpc.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -61,6 +62,31 @@ inline constexpr double kInputIndicatorIdleGrowthDelayMilliseconds = 5000;
 inline constexpr double kInputIndicatorIdleGrowthDurationMilliseconds = 30000;
 inline constexpr double kInputIndicatorIdleGrowthResetMilliseconds = 300;
 inline constexpr double kInputIndicatorIdleGrowthMaximumScale = 5;
+inline constexpr int kInputIndicatorCursorDistanceMinimumPixels = 0;
+inline constexpr int kInputIndicatorCursorDistanceMaximumPixels = 120;
+inline constexpr int kInputIndicatorCursorDistanceDefaultPixels = 7;
+inline constexpr int kInputIndicatorBaseScaleMinimumPercent = 50;
+inline constexpr int kInputIndicatorBaseScaleMaximumPercent = 250;
+inline constexpr int kInputIndicatorBaseScaleDefaultPercent = 100;
+
+constexpr int inputIndicatorCursorDistancePixels(int value)
+{
+  return std::clamp(
+      value, kInputIndicatorCursorDistanceMinimumPixels, kInputIndicatorCursorDistanceMaximumPixels
+  );
+}
+
+constexpr int inputIndicatorBaseScalePercent(int value)
+{
+  return std::clamp(
+      value, kInputIndicatorBaseScaleMinimumPercent, kInputIndicatorBaseScaleMaximumPercent
+  );
+}
+
+constexpr double inputIndicatorBaseScaleMultiplier(int percent)
+{
+  return inputIndicatorBaseScalePercent(percent) / 100.0;
+}
 
 struct InputIndicatorIdleGrowthState
 {

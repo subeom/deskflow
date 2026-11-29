@@ -98,6 +98,8 @@ void IpcClient::disconnectFromServer()
 void IpcClient::handleDisconnected()
 {
   if (m_state == State::Connecting) {
+    qWarning().noquote() << QStringLiteral("%1 ipc server closed during handshake").arg(m_typeName);
+    scheduleConnectionRetry();
     return;
   }
 
@@ -108,6 +110,20 @@ void IpcClient::handleDisconnected()
   if (wasConnected) {
     Q_EMIT connectionFailed();
   }
+}
+
+void IpcClient::scheduleConnectionRetry()
+{
+  const int retryCount = m_retryCount;
+  m_state = State::Unconnected;
+  if (m_socket->state() != QLocalSocket::UnconnectedState) {
+    m_socket->disconnectFromServer();
+  }
+  QTimer::singleShot(500, this, [this, retryCount] {
+    if (m_state == State::Unconnected && m_retryCount == retryCount) {
+      attemptConnection();
+    }
+  });
 }
 
 void IpcClient::handleErrorOccurred()
@@ -241,9 +257,7 @@ void IpcClient::handleConnectionFailure()
 {
   qWarning().noquote(
   ) << QStringLiteral("%1 ipc client failed to connect: %2").arg(m_typeName, m_socket->errorString());
-  m_socket->disconnectFromServer();
-  m_state = State::Unconnected;
-  QTimer::singleShot(500, this, &IpcClient::attemptConnection);
+  scheduleConnectionRetry();
 }
 
 void IpcClient::handleConnectionSuccess()

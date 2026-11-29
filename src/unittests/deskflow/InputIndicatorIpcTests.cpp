@@ -113,6 +113,39 @@ void InputIndicatorIpcTests::subscriptionCapabilityIsExactAndRedacted()
   QVERIFY(!redacted.contains(capability));
 }
 
+void InputIndicatorIpcTests::
+    identityCapabilityAndProcessAreStrict()
+{
+  const QString capability(
+      64, QLatin1Char('a')
+  );
+  const auto payload =
+      encodeInputIndicatorIdentity(
+          capability, 4242
+      );
+  const auto identity =
+      decodeInputIndicatorIdentity(payload);
+
+  QVERIFY(identity);
+  QCOMPARE(identity->first, capability);
+  QCOMPARE(identity->second, qint64{4242});
+  QVERIFY(!decodeInputIndicatorIdentity(
+              QStringLiteral("short:4242")
+  ));
+  QVERIFY(!decodeInputIndicatorIdentity(
+              QStringLiteral("%1:0").arg(capability)
+  ));
+  QVERIFY(!decodeInputIndicatorIdentity(
+              QStringLiteral("%1:-1").arg(capability)
+  ));
+  QVERIFY(encodeInputIndicatorIdentity(
+              capability, 0
+  ).isEmpty());
+  QVERIFY(!decodeInputIndicatorIdentity(
+              payload + QStringLiteral(":extra")
+  ));
+}
+
 void InputIndicatorIpcTests::rawIndicatorMessagesAreStrict()
 {
   const QByteArray valid("inputIndicatorLocal=1");

@@ -254,7 +254,6 @@ void UpdateCacheTests::load_rejectsEscapedPathsHardlinksAndUnsafeModes()
   QVERIFY(!UpdateCache::load(staged->manifestPath));
   QVERIFY(QFile::remove(staged->installerPath));
   QVERIFY(QFile::rename(hardlinkSource, staged->installerPath));
-#endif
 
   QVERIFY(QFile::setPermissions(
       staged->installerPath,
@@ -262,6 +261,7 @@ void UpdateCacheTests::load_rejectsEscapedPathsHardlinksAndUnsafeModes()
   ));
   QVERIFY(!UpdateCache::load(staged->manifestPath));
   QVERIFY(QFile::setPermissions(staged->installerPath, QFile::ReadOwner | QFile::WriteOwner));
+#endif
 
   deskflow::gui::StagedUpdate escaped{
       staged->version, staged->installerName, QDir(temporary.path()).filePath(QStringLiteral("outside.dmg")),

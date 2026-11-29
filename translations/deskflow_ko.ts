@@ -2888,6 +2888,14 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>커서 기준 위치</translation>
     </message>
     <message>
+        <source>Distance from cursor</source>
+        <translation>커서와의 거리</translation>
+    </message>
+    <message>
+        <source>Companion size</source>
+        <translation>동반자 크기</translation>
+    </message>
+    <message>
         <source>Bottom right</source>
         <translation>오른쪽 아래</translation>
     </message>

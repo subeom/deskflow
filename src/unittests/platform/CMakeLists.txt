@@ -3,10 +3,24 @@
 
 if (WIN32)
   create_test(
+    NAME WindowsInputSourceTests
+    DEPENDS platform
+    LIBS base arch Qt6::Widgets
+    SOURCE WindowsInputSourceTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
+  )
+  create_test(
     NAME MSWindowsClipboardTests
     DEPENDS platform
     LIBS base arch
     SOURCE MSWindowsClipboardTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
+  )
+  create_test(
+    NAME MSWindowsProcessEnvironmentTests
+    DEPENDS platform
+    LIBS base arch
+    SOURCE MSWindowsProcessEnvironmentTests.cpp
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/platform"
   )
   # A key state of Windows is a KeyState and has a KeyMap, and its computer is a PlatformComputer: those, and the threads

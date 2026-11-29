@@ -136,6 +136,8 @@ public:
     inline static const auto InputIndicatorOpacityPercent = QStringLiteral("gui/inputIndicatorOpacityPercent");
     inline static const auto InputIndicatorSpeedPercent = QStringLiteral("gui/inputIndicatorSpeedPercent");
     inline static const auto InputIndicatorIdleGrowthMaxScale = QStringLiteral("gui/inputIndicatorIdleGrowthMaxScale");
+    inline static const auto InputIndicatorCursorDistancePixels = QStringLiteral("gui/inputIndicatorCursorDistancePixels");
+    inline static const auto InputIndicatorBaseScalePercent = QStringLiteral("gui/inputIndicatorBaseScalePercent");
     inline static const auto InputIndicatorShowOverFullScreen = QStringLiteral("gui/inputIndicatorShowOverFullScreen");
     inline static const auto InputIndicatorTone = QStringLiteral("gui/inputIndicatorTone");
   };
@@ -428,6 +430,8 @@ private:
     , Gui::InputIndicatorOpacityPercent
     , Gui::InputIndicatorSpeedPercent
     , Gui::InputIndicatorIdleGrowthMaxScale
+    , Gui::InputIndicatorCursorDistancePixels
+    , Gui::InputIndicatorBaseScalePercent
     , Gui::InputIndicatorShowOverFullScreen
     , Gui::InputIndicatorTone
     , Network::MacAwdlOff

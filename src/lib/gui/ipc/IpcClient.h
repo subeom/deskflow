@@ -65,6 +65,7 @@ protected:
 private:
   void rejectIncomingMessage();
   void attemptConnection();
+  void scheduleConnectionRetry();
   void handleHandshakeMessage(const QStringList &parts);
   void handleConnectionSuccess();
   void handleConnectionFailure();

@@ -8,6 +8,7 @@
 
 #include "base/Log.h"
 #include "common/Constants.h"
+#include "deskflow/ipc/InputIndicatorIpc.h"
 
 #include <QLocalSocket>
 
@@ -29,6 +30,24 @@ void DaemonIpcServer::processCommand(QLocalSocket *clientSocket, const QString &
     processLogLevel(clientSocket, parts);
   } else if (command == QStringLiteral("configFile")) {
     processConfigFile(clientSocket, parts);
+  } else if (command ==
+             QStringLiteral("inputIndicatorIdentity")) {
+    const auto identity =
+        parts.size() == 2
+            ? deskflow::input::
+                  decodeInputIndicatorIdentity(parts.at(1))
+            : std::nullopt;
+    if (!identity) {
+      LOG_WARN(
+          "daemon ipc server rejected input indicator identity"
+      );
+      writeToClientSocket(clientSocket, kErrorMessage);
+      return;
+    }
+    Q_EMIT inputIndicatorIdentityChanged(
+        identity->first, identity->second
+    );
+    writeToClientSocket(clientSocket, kAckMessage);
   } else if (command == QStringLiteral("start")) {
     LOG_DEBUG("daemon ipc server got start message");
     Q_EMIT startProcessRequested();

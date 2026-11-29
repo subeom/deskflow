@@ -770,6 +770,7 @@ void drawLanguageGlyph(
 @property(nonatomic) double motionX;
 @property(nonatomic) double motionY;
 @property(nonatomic) double idleGrowthScale;
+@property(nonatomic) double baseScalePercent;
 @property(nonatomic) NSInteger motionState;
 @property(nonatomic) double motionPhase;
 @property(nonatomic) BOOL reducedMotion;
@@ -875,8 +876,12 @@ void drawLanguageGlyph(
       self.idleGrowthScale >= 1.0
           ? std::min(self.idleGrowthScale, deskflow::gui::input::kInputIndicatorIdleGrowthMaximumScale)
           : 1.0;
-  const auto style = deskflow::gui::input::macInputIndicatorPanelStyle(companion, idleScale);
-  const auto displayOrigin = deskflow::gui::input::macInputIndicatorDisplayPoint({}, idleScale);
+  const auto style = deskflow::gui::input::macInputIndicatorPanelStyle(
+      companion, idleScale, static_cast<int>(std::lround(self.baseScalePercent))
+  );
+  const auto displayOrigin = deskflow::gui::input::macInputIndicatorDisplayPoint(
+      {}, idleScale, static_cast<int>(std::lround(self.baseScalePercent))
+  );
   CGContextTranslateCTM(
       context,
       displayOrigin.x + style.canvasOffsetX,
@@ -1221,6 +1226,8 @@ struct MacInputIndicatorPanel::Impl
   InputIndicatorCompanionPursuitState pursuitState;
   double followSpeedMultiplier = 1;
   double idleGrowthMaxScale = kInputIndicatorIdleGrowthMaximumScale;
+  int cursorDistancePixels = kInputIndicatorCursorDistanceDefaultPixels;
+  int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent;
   bool approachHeadingValid = false;
   double approachHeadingRadians = 0;
   bool facesRight = true;
@@ -1323,9 +1330,15 @@ bool MacInputIndicatorPanel::show(
       100.0;
   m_impl->idleGrowthMaxScale = inputIndicatorIdleGrowthMaximumScale(options.idleGrowthMaxScale);
   m_impl->showOverFullScreen = options.showOverFullScreen;
+  m_impl->cursorDistancePixels =
+      inputIndicatorCursorDistancePixels(options.cursorDistancePixels);
+  m_impl->baseScalePercent =
+      inputIndicatorBaseScalePercent(options.baseScalePercent);
   [m_impl->panel setCollectionBehavior:macInputIndicatorCollectionBehavior(options.showOverFullScreen)];
 
-  const auto style = macInputIndicatorPanelStyle(options.companion, m_impl->idleGrowthState.scale);
+  const auto style = macInputIndicatorPanelStyle(
+      options.companion, m_impl->idleGrowthState.scale, m_impl->baseScalePercent
+  );
   [m_impl->panel setContentSize:NSMakeSize(
                       style.canvasWidth, style.canvasHeight
                   )];
@@ -1341,6 +1354,7 @@ bool MacInputIndicatorPanel::show(
   m_impl->view.motionX = 0;
   m_impl->view.motionY = 0;
   m_impl->view.idleGrowthScale = m_impl->idleGrowthState.scale;
+  m_impl->view.baseScalePercent = m_impl->baseScalePercent;
   m_impl->view.facesRight = m_impl->facesRight;
   m_impl->view.facingScaleX = 1;
   m_impl->view.catIdleTailMotion = 0;
@@ -1413,7 +1427,9 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       m_impl->idleGrowthState = {};
     }
   }
-  const auto style = macInputIndicatorPanelStyle(m_impl->companion, m_impl->idleGrowthState.scale);
+  const auto style = macInputIndicatorPanelStyle(
+      m_impl->companion, m_impl->idleGrowthState.scale, m_impl->baseScalePercent
+  );
   const auto targetLocation =
       m_impl->targetLocation();
   const InputIndicatorPoint cursorDelta{
@@ -1444,7 +1460,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       {.width = style.width, .height = style.height},
       screenRects(),
       position,
-      style.cursorGap,
+      m_impl->cursorDistancePixels,
       style.screenMargin,
       approachHeading
   );
@@ -1501,12 +1517,14 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
   const double idleScale = idleGrowthStep.scale;
   const bool idleScaleChanged = std::abs(idleScale - m_impl->idleGrowthState.scale) > 0.0001;
   m_impl->idleGrowthState = idleGrowthStep.state;
-  const auto renderedStyle = macInputIndicatorPanelStyle(m_impl->companion, idleScale);
+  const auto renderedStyle = macInputIndicatorPanelStyle(
+      m_impl->companion, idleScale, m_impl->baseScalePercent
+  );
   const auto renderedTarget =
       idleScaleChanged
           ? positionInputIndicator(
                 targetLocation.point, {.width = renderedStyle.width, .height = renderedStyle.height}, screenRects(),
-                position, renderedStyle.cursorGap, renderedStyle.screenMargin, approachHeading
+                position, m_impl->cursorDistancePixels, renderedStyle.screenMargin, approachHeading
             )
           : target;
   if (!renderedTarget) {
@@ -1794,6 +1812,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
   constexpr double kRedrawTolerance = 0.0001;
   const bool viewNeedsDisplay =
       m_impl->activeSpaceChanged || std::abs(m_impl->view.idleGrowthScale - idleScale) > kRedrawTolerance ||
+      std::abs(m_impl->view.baseScalePercent - m_impl->baseScalePercent) > kRedrawTolerance ||
       std::abs(m_impl->view.transitionProgress - transitionProgress) > kRedrawTolerance ||
       std::abs(m_impl->view.motionX - m_impl->motion.x) > kRedrawTolerance ||
       std::abs(m_impl->view.motionY - m_impl->motion.y) > kRedrawTolerance ||
@@ -1822,6 +1841,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
   m_impl->view.motionX = m_impl->motion.x;
   m_impl->view.motionY = m_impl->motion.y;
   m_impl->view.idleGrowthScale = idleScale;
+  m_impl->view.baseScalePercent = m_impl->baseScalePercent;
   m_impl->view.motionState =
       static_cast<NSInteger>(m_impl->motionState);
   m_impl->view.motionPhase = reducedMotion ? 0 : motionPhase;
@@ -1929,7 +1949,9 @@ void MacInputIndicatorPanel::hide()
   m_impl->view.catStartleDorsalLift = 0;
   m_impl->view.catStartleHaloScale = 1;
   m_impl->view.catStartleHaloAlpha = 0;
-  const auto normalStyle = macInputIndicatorPanelStyle(m_impl->companion);
+  const auto normalStyle = macInputIndicatorPanelStyle(
+      m_impl->companion, 1, m_impl->baseScalePercent
+  );
   [m_impl->panel setContentSize:NSMakeSize(normalStyle.canvasWidth, normalStyle.canvasHeight)];
   [m_impl->view setNeedsDisplay:YES];
 }

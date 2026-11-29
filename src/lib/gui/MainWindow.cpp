@@ -44,6 +44,8 @@
 #ifdef Q_OS_MACOS
 #include "gui/input/MacInputIndicatorController.h"
 #include "gui/input/InputIndicatorPolicy.h"
+#elif defined(Q_OS_WIN)
+#include "gui/input/WindowsInputIndicatorController.h"
 #endif
 #include "gui/ipc/DaemonIpcClient.h"
 #include "gui/layout/DisplayProvider.h"
@@ -246,6 +248,31 @@ MainWindow::MainWindow()
       &deskflow::gui::input::MacInputIndicatorController::inputIndicatorStateInvalidated
   );
   m_coreProcess.setInputIndicatorEnabled(m_inputIndicatorController->isEnabled());
+#elif defined(Q_OS_WIN)
+  m_inputIndicatorController = new deskflow::gui::input::WindowsInputIndicatorController(this);
+  connect(
+      m_inputIndicatorController,
+      &deskflow::gui::input::WindowsInputIndicatorController::enabledChanged,
+      &m_coreProcess, &CoreProcess::setInputIndicatorEnabled
+  );
+  connect(
+      &m_coreProcess,
+      &CoreProcess::inputIndicatorLocalStateReceived,
+      m_inputIndicatorController,
+      &deskflow::gui::input::WindowsInputIndicatorController::inputIndicatorLocalStateReceived
+  );
+  connect(
+      &m_coreProcess,
+      &CoreProcess::inputIndicatorStateInvalidated,
+      m_inputIndicatorController,
+      &deskflow::gui::input::WindowsInputIndicatorController::inputIndicatorStateInvalidated
+  );
+  m_coreProcess.setInputIndicatorEnabled(
+      m_inputIndicatorController->isEnabled()
+  );
+#endif
+
+#ifdef Q_OS_MACOS
 
   // Native Quit is an explicit termination, not a request to close the main window into the tray.
   installQuitHandler(
@@ -256,6 +283,7 @@ MainWindow::MainWindow()
   );
 #endif
 }
+
 MainWindow::~MainWindow()
 {
   // the remembering of layouts works on the server configuration of this window: it goes first

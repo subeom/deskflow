@@ -407,6 +407,58 @@ void InputIndicatorPolicyTests::accessibilityProbeAcceptsExternalApplication()
   QCOMPARE(target, std::optional<int64_t>{31337});
 }
 
+void InputIndicatorPolicyTests::
+    persistentPolicyWindowsSafetyGatesHide()
+{
+  const PersistentInputIndicatorPolicyInput visible{
+      .enabled = true,
+      .coreConnected = true,
+      .isOnComputer = true,
+      .screenKnown = true,
+      .source = Source::LatinABC,
+  };
+  QVERIFY(InputIndicatorPolicy::decidePersistent(
+              visible
+  ).show);
+
+  auto disconnected = visible;
+  disconnected.coreConnected = false;
+  QCOMPARE(
+      InputIndicatorPolicy::decidePersistent(
+          disconnected
+      ).reason,
+      InputIndicatorVisibilityReason::CoreDisconnected
+  );
+
+  auto screenUnknown = visible;
+  screenUnknown.screenKnown = false;
+  QCOMPARE(
+      InputIndicatorPolicy::decidePersistent(
+          screenUnknown
+      ).reason,
+      InputIndicatorVisibilityReason::ScreenUnknown
+  );
+
+  auto protectedFocus = visible;
+  protectedFocus.focusProtected = true;
+  QCOMPARE(
+      InputIndicatorPolicy::decidePersistent(
+          protectedFocus
+      ).reason,
+      InputIndicatorVisibilityReason::
+          FocusSecureOrProtected
+  );
+
+  auto ownApplication = visible;
+  ownApplication.ownApplication = true;
+  QCOMPARE(
+      InputIndicatorPolicy::decidePersistent(
+          ownApplication
+      ).reason,
+      InputIndicatorVisibilityReason::OwnApplication
+  );
+}
+
 #ifdef Q_OS_MACOS
 void InputIndicatorPolicyTests::accessibilityCandidateUsesFrontmostWhenSystemLookupFails()
 {
@@ -828,6 +880,33 @@ void InputIndicatorPolicyTests::persistentIdleGrowthMaximumUpdatesWithoutReconfi
     Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale, invalid.first);
     QCOMPARE(harness.idleGrowthMaxUpdates.back(), invalid.second);
   }
+}
+
+void InputIndicatorPolicyTests::persistentDistanceAndBaseScaleUpdateLive()
+{
+  const auto originalDistance =
+      Settings::value(Settings::Gui::InputIndicatorCursorDistancePixels);
+  const auto originalBaseScale =
+      Settings::value(Settings::Gui::InputIndicatorBaseScalePercent);
+  const auto restore = qScopeGuard([originalDistance, originalBaseScale] {
+    Settings::setValue(Settings::Gui::InputIndicatorCursorDistancePixels, originalDistance);
+    Settings::setValue(Settings::Gui::InputIndicatorBaseScalePercent, originalBaseScale);
+  });
+
+  Settings::setValue(Settings::Gui::InputIndicatorCursorDistancePixels, 24);
+  Settings::setValue(Settings::Gui::InputIndicatorBaseScalePercent, 175);
+  PersistentControllerHarness harness;
+  MacInputIndicatorController controller(nullptr, harness.dependencies());
+  MacInputIndicatorControllerTestAccess::arm(controller);
+  QCOMPARE(harness.presentations.back().cursorDistancePixels, 24);
+  QCOMPARE(harness.presentations.back().baseScalePercent, 175);
+
+  const auto presentations = harness.presentations.size();
+  Settings::setValue(Settings::Gui::InputIndicatorCursorDistancePixels, 80);
+  Settings::setValue(Settings::Gui::InputIndicatorBaseScalePercent, 125);
+  QCOMPARE(harness.presentations.size(), presentations + 2);
+  QCOMPARE(harness.presentations.back().cursorDistancePixels, 80);
+  QCOMPARE(harness.presentations.back().baseScalePercent, 125);
 }
 
 void InputIndicatorPolicyTests::persistentShowOverFullScreenUpdatesWithoutReconfigure()

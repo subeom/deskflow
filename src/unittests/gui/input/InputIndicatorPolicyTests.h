@@ -22,6 +22,7 @@ private Q_SLOTS:
   void accessibilityProbeRejectsOwnApplication();
   void accessibilityProbeAcceptsExternalApplication();
   void applicationPolicyRequiresEnabledFullScreenOverlay();
+  void persistentPolicyWindowsSafetyGatesHide();
 #ifdef Q_OS_MACOS
   void accessibilityCandidateUsesFrontmostWhenSystemLookupFails();
   void accessibilityCandidatesAvoidDuplicatePids();
@@ -43,6 +44,7 @@ private Q_SLOTS:
   void persistentSourceChangesUpdateLabel();
   void persistentFollowSpeedUpdatesWithoutReconfigure();
   void persistentIdleGrowthMaximumUpdatesWithoutReconfigure();
+  void persistentDistanceAndBaseScaleUpdateLive();
   void persistentShowOverFullScreenUpdatesWithoutReconfigure();
   void applicationAccessoryTransitionReattachesWithoutReconfigure();
   void persistentPositionModeUpdatesWithoutPanelReconfigure();

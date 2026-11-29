@@ -307,8 +307,8 @@ void SettingsPagesTests::effects_theSettingsThatTheCoreReadsNeedARestart()
 
 void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
 {
-#ifndef Q_OS_MACOS
-  QSKIP("The input indicator settings card is macOS-only");
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+  QSKIP("The input indicator settings card is available on macOS and Windows");
 #else
   SettingsPages pages;
   auto *enabled = must<ToggleSwitch>(pages, "cbInputIndicator");
