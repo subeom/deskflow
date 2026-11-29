@@ -140,9 +140,11 @@ required for visibility.
 9. An `NSWorkspaceActiveSpaceDidChangeNotification` marks panel presentation
    needed and resets the follower. On the next pointer frame, the panel calls
    `orderFrontRegardless` even if `NSPanel.isVisible` is already true, then
-   snaps to the current target. It keeps the existing
-   `CanJoinAllSpaces | FullScreenAuxiliary | Transient` collection behavior.
-   It does not raise the level or use a private API.
+   snaps to the current target. On macOS 13+ the full-screen setting keeps
+   `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Transient`;
+   older macOS uses the same set without `CanJoinAllApplications`. It does not
+   raise the level or use a private API. A live setting change invalidates the
+   existing presentation path without replacing the panel.
 
 ## Motion
 

@@ -973,6 +973,9 @@ NSWindowCollectionBehavior macInputIndicatorCollectionBehavior(bool showOverFull
   NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorTransient;
   if (showOverFullScreen) {
     behavior = behavior | NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    if (@available(macOS 13.0, *)) {
+      behavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
+    }
   }
   return behavior;
 }
@@ -1306,7 +1309,15 @@ void MacInputIndicatorPanel::setIdleGrowthMaxScale(double maximumScale)
 
 void MacInputIndicatorPanel::setShowOverFullScreen(bool enabled)
 {
-  [m_impl->panel setCollectionBehavior:macInputIndicatorCollectionBehavior(enabled)];
+  const auto behavior = macInputIndicatorCollectionBehavior(enabled);
+  if (m_impl->panel.collectionBehavior == behavior) {
+    return;
+  }
+  [m_impl->panel setCollectionBehavior:behavior];
+  m_impl->activeSpaceChanged = true;
+  if (m_impl->presentationInvalidated) {
+    m_impl->presentationInvalidated();
+  }
 }
 
 MacInputIndicatorPanelMoveResult

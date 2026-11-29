@@ -10418,9 +10418,12 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
 {
   using Source = deskflow::input::InputIndicatorSource;
   const auto fixedCursor = fixedPanelTestPointer();
-  const NSWindowCollectionBehavior enabledBehavior = NSWindowCollectionBehaviorTransient |
-                                                     NSWindowCollectionBehaviorCanJoinAllSpaces |
-                                                     NSWindowCollectionBehaviorFullScreenAuxiliary;
+  NSWindowCollectionBehavior enabledBehavior = NSWindowCollectionBehaviorTransient |
+                                               NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                               NSWindowCollectionBehaviorFullScreenAuxiliary;
+  if (@available(macOS 13.0, *)) {
+    enabledBehavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
+  }
   const NSWindowCollectionBehavior disabledBehavior = NSWindowCollectionBehaviorTransient;
   const InputIndicatorCompanion companions[] = {
       InputIndicatorCompanion::Cat,
@@ -10436,7 +10439,11 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
             },
         .kind = InputIndicatorTargetKind::Pointer,
     };
-    MacInputIndicatorPanel panel({}, [&target] { return target; });
+    int invalidations = 0;
+    MacInputIndicatorPanel panel(
+        [&invalidations] { ++invalidations; },
+        [&target] { return target; }
+    );
     MacInputIndicatorPanelOptions options{
         .source = Source::LatinABC,
         .companion = companion,
@@ -10450,7 +10457,9 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     QCOMPARE(window.collectionBehavior, enabledBehavior);
     QCOMPARE(catPanelCount(), 1);
 
+    const int invalidationsBeforeDisable = invalidations;
     panel.setShowOverFullScreen(false);
+    QCOMPARE(invalidations, invalidationsBeforeDisable + 1);
     QCOMPARE(window.collectionBehavior, disabledBehavior);
     QCOMPARE(catPanelView(), view);
     QCOMPARE(view.window, window);
@@ -10469,8 +10478,12 @@ void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollec
     QCOMPARE(view.window, window);
     QCOMPARE(catPanelCount(), 1);
 
+    const int invalidationsBeforeEnable = invalidations;
     panel.setShowOverFullScreen(true);
+    QCOMPARE(invalidations, invalidationsBeforeEnable + 1);
     QCOMPARE(window.collectionBehavior, enabledBehavior);
+    QVERIFY(panel.move(options.position).visible);
+    QVERIFY(window.visible);
     QCOMPARE(catPanelView(), view);
     QCOMPARE(view.window, window);
     QCOMPARE(catPanelCount(), 1);

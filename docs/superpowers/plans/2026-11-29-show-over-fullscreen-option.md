@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC.
+**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC. Follow-up: v2.0.18 missed cross-application full-screen membership; v2.0.20 adds that AppKit bit.
 
-**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes only `NSWindow.collectionBehavior` on its owned `NSPanel`; true keeps the v2.0.16 `CanJoinAllSpaces | FullScreenAuxiliary | Transient` behavior, while false leaves `Transient` only. No duplicate panel, re-show, or follower-state reset is introduced.
+**Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes only `NSWindow.collectionBehavior` on its owned `NSPanel`; on macOS 13+ true uses `CanJoinAllApplications | CanJoinAllSpaces | FullScreenAuxiliary | Transient`, while false leaves `Transient` only. A live change invalidates presentation so the existing move path orders the same window forward; no duplicate panel or follower-state reset is introduced.
 
 **Tech Stack:** C++20, Objective-C++, Qt 6.12/QSettings/QTest, AppKit `NSPanel`/`NSWindowCollectionBehavior`, CMake/Ninja/CTest, `gh` and the established dedicated-Qt macOS signing/packaging scripts.
 
@@ -26,7 +26,7 @@
 ## Safety and invariants
 
 - Missing setting is `true`; v2.0.16 behavior is preserved.
-- False removes only `CanJoinAllSpaces` and `FullScreenAuxiliary`. `Transient` remains.
+- False removes `CanJoinAllApplications`, `CanJoinAllSpaces`, and `FullScreenAuxiliary`. `Transient` remains.
 - Do not change panel level, `ignoresMouseEvents`, `sharingType`, `hasShadow`, collection state, content view, timer cadence, position, scale, opacity, or animation.
 - Do not access the installed Deskflow during Phase 1. No push/tag/release/install before the source commit and source gates pass.
 - No upstream push, PR, force, tag overwrite, or Windows artifact reuse/renaming.
@@ -288,9 +288,14 @@ Define in the test namespace:
 NSWindowCollectionBehavior
 allSpaceBehavior()
 {
-  return NSWindowCollectionBehaviorCanJoinAllSpaces |
+  auto behavior =
+      NSWindowCollectionBehaviorCanJoinAllSpaces |
       NSWindowCollectionBehaviorFullScreenAuxiliary |
       NSWindowCollectionBehaviorTransient;
+  if (@available(macOS 13.0, *)) {
+    behavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
+  }
+  return behavior;
 }
 
 NSWindowCollectionBehavior
@@ -361,11 +366,15 @@ macInputIndicatorCollectionBehavior(
     bool showOverFullScreen
 )
 {
-  return NSWindowCollectionBehaviorTransient |
-      (showOverFullScreen
-           ? NSWindowCollectionBehaviorCanJoinAllSpaces |
-                 NSWindowCollectionBehaviorFullScreenAuxiliary
-           : 0);
+  auto behavior = NSWindowCollectionBehaviorTransient;
+  if (showOverFullScreen) {
+    behavior |= NSWindowCollectionBehaviorCanJoinAllSpaces |
+        NSWindowCollectionBehaviorFullScreenAuxiliary;
+    if (@available(macOS 13.0, *)) {
+      behavior |= NSWindowCollectionBehaviorCanJoinAllApplications;
+    }
+  }
+  return behavior;
 }
 ```
 

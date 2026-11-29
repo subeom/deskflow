@@ -196,6 +196,19 @@ path. A short page with no compatible release proves the search complete; reachi
 invalid compatible candidate fails the check rather than displaying a false update or silently claiming the
 installation is current.
 
+## macOS full-screen indicator overlay
+
+The input indicator is an overlay owned by Deskflow and shown while another app owns a full-screen Space.
+On macOS 13 and newer its panel therefore combines `Transient`, `CanJoinAllSpaces`, `FullScreenAuxiliary`,
+and `CanJoinAllApplications`. The last behavior is the cross-application membership required for floating
+windows and system overlays. `FullScreenAuxiliary` by itself only describes auxiliary windows of a full-screen
+window in the same application and was insufficient in Deskflow 2.0.18.
+
+Do not add `Auxiliary` (`1 << 17`) alongside `CanJoinAllApplications` (`1 << 18`): AppKit defines those two
+Stage Manager behaviors as mutually exclusive. Disabling **Show over full screen** must leave `Transient`
+only. A live change preserves the existing panel and WindowServer presents that same window again through the
+controller's move/invalidation path.
+
 ## The one-time re-grant
 
 The first build that is signed with the identity replaces a build that is signed ad hoc. What macOS stored for that one is a cdhash, which the new build does not
