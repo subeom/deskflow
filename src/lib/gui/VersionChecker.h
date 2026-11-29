@@ -102,9 +102,13 @@ Q_SIGNALS:
 
 private:
   void requestLatest();
+  void requestCompatibleReleaseList();
   void requestChecksums();
   void requestInstaller();
   void handleLatestResponse(const deskflow::gui::UpdateNetworkResult &result);
+  void handleCompatibleReleaseListResponse(
+      const deskflow::gui::UpdateNetworkResult &result
+  );
   void handleChecksumsResponse(
       const deskflow::gui::UpdateNetworkResult &result,
       const deskflow::gui::UpdatePlan &requestedPlan
@@ -121,6 +125,7 @@ private:
   bool refreshAutomaticPlan();
   void publishManualUpdate();
   void scheduleMetadataRetry();
+  void scheduleReleaseListRetry();
   void scheduleChecksumRetry();
   bool handleRetryableFailure(
       const deskflow::gui::UpdateNetworkResult &result,
@@ -147,10 +152,13 @@ private:
   quint64 m_requestId = 0;
   quint64 m_generation = 0;
   int m_metadataAttempt = 0;
+  int m_releaseListAttempt = 0;
+  int m_releaseListPage = 1;
   int m_checksumAttempt = 0;
   int m_retryDelayMs = 0;
   UpdateCheckReason m_deferredCheckReason = UpdateCheckReason::Startup;
   QTimer *m_rateLimitTimer = nullptr;
+  QString m_latestReleaseEtag;
   bool m_checking = false;
 };
 

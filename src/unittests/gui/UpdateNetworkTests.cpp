@@ -150,13 +150,23 @@ protected:
 
 } // namespace
 
-void UpdateNetworkTests::metadataUrl_acceptsOnlyPinnedForkEndpoint()
+void UpdateNetworkTests::metadataUrl_acceptsOnlyPinnedForkEndpoints()
 {
   QCOMPARE(
       kUrlUpdateCheck,
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest")
   );
   QVERIFY(isAllowedUpdateUrl(latestUrl(), UpdateRequestKind::Metadata));
+  QVERIFY(isAllowedUpdateUrl(
+      QUrl(QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?"
+                          "per_page=100&page=1")),
+      UpdateRequestKind::Metadata
+  ));
+  QVERIFY(isAllowedUpdateUrl(
+      QUrl(QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?"
+                          "per_page=100&page=10")),
+      UpdateRequestKind::Metadata
+  ));
 
   const QStringList invalid{
       QStringLiteral("http://api.github.com/repos/subeom/deskflow/releases/latest"),
@@ -167,6 +177,11 @@ void UpdateNetworkTests::metadataUrl_acceptsOnlyPinnedForkEndpoint()
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest#fragment"),
       QStringLiteral("https://127.0.0.1/repos/subeom/deskflow/releases/latest"),
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest/"),
+      QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases"),
+      QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?per_page=99&page=1"),
+      QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?page=1&per_page=100"),
+      QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=0"),
+      QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=11"),
   };
   for (const auto &url : invalid)
     QVERIFY2(!isAllowedUpdateUrl(QUrl(url), UpdateRequestKind::Metadata), qPrintable(url));

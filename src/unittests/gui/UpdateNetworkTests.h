@@ -12,7 +12,7 @@ class UpdateNetworkTests : public QObject
 {
   Q_OBJECT
 private Q_SLOTS:
-  void metadataUrl_acceptsOnlyPinnedForkEndpoint();
+  void metadataUrl_acceptsOnlyPinnedForkEndpoints();
   void redirectPolicy_rejectsApiRedirectsThirdPartyHostsAndUnsafeUrls();
   void redirectPolicy_acceptsOnlyTerminalGithubAssetHosts();
   void redirectPolicy_handlesSignedGithubCdnRedirectsInNetworkPath();

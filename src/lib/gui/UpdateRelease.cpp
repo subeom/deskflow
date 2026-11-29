@@ -22,6 +22,7 @@ constexpr qint64 kMaximumReleaseBytes = 2LL * 1024 * 1024;
 constexpr qint64 kMaximumChecksumBytes = 2LL * 1024 * 1024;
 constexpr qint64 kMaximumAutomaticInstallerBytes = 512LL * 1024 * 1024;
 constexpr qsizetype kMaximumAssets = 128;
+constexpr qsizetype kMaximumReleasesPerPage = 100;
 constexpr qsizetype kMaximumChecksumLines = 256;
 constexpr qsizetype kMaximumChecksumLineBytes = 1024;
 
@@ -86,6 +87,11 @@ bool isExactUrl(const QUrl &url, const QString &expected)
 QString invalidJson(const QString &reason)
 {
   return QStringLiteral("invalid GitHub release JSON: %1").arg(reason);
+}
+
+QString invalidReleaseListJson(const QString &reason)
+{
+  return QStringLiteral("invalid GitHub release list JSON: %1").arg(reason);
 }
 
 std::optional<UpdateAsset> findAsset(const UpdateRelease &release, const QString &name)
@@ -191,6 +197,76 @@ UpdateReleaseParseResult parseGitHubRelease(const QByteArray &json)
   };
 }
 
+UpdateReleaseListParseResult
+parseCompatibleGitHubReleaseList(const QByteArray &json, const QString &platform)
+{
+  if (json.size() > kMaximumReleaseBytes) {
+    return {{}, false, invalidReleaseListJson(QStringLiteral("response exceeds the 2 MiB limit"))};
+  }
+
+  const auto normalizedPlatform = platform.toLower();
+  if (normalizedPlatform != QStringLiteral("macos") &&
+      normalizedPlatform != QStringLiteral("windows") &&
+      normalizedPlatform != QStringLiteral("linux")) {
+    return {{}, false, QStringLiteral("update release platform is unsupported")};
+  }
+
+  QJsonParseError parseError;
+  const auto document = QJsonDocument::fromJson(json, &parseError);
+  if (parseError.error != QJsonParseError::NoError || !document.isArray()) {
+    return {{}, false, invalidReleaseListJson(parseError.errorString())};
+  }
+
+  const auto releases = document.array();
+  if (releases.size() > kMaximumReleasesPerPage) {
+    return {{}, false, invalidReleaseListJson(QStringLiteral("release page exceeds 100 entries"))};
+  }
+
+  QSet<QString> stableTags;
+  std::optional<UpdateRelease> selected;
+  for (const auto &value : releases) {
+    if (!value.isObject()) {
+      return {{}, false, invalidReleaseListJson(QStringLiteral("release page contains a non-object entry"))};
+    }
+    const auto object = value.toObject();
+    const auto draft = object.value(QStringLiteral("draft"));
+    const auto prerelease = object.value(QStringLiteral("prerelease"));
+    const auto tag = object.value(QStringLiteral("tag_name"));
+    if (!draft.isBool() || !prerelease.isBool() || !tag.isString()) {
+      return {{}, false, invalidReleaseListJson(QStringLiteral("release entry has an invalid type"))};
+    }
+    if (draft.toBool() || prerelease.toBool()) {
+      continue;
+    }
+
+    const auto stableVersion = versionFromUpdateTag(tag.toString());
+    if (!stableVersion) {
+      return {{}, false, invalidReleaseListJson(QStringLiteral("stable release tag is invalid"))};
+    }
+    if (stableTags.contains(tag.toString())) {
+      return {{}, false, invalidReleaseListJson(QStringLiteral("stable release tag is duplicated"))};
+    }
+    stableTags.insert(tag.toString());
+    if (!isUpdateVersionCompatibleWithPlatform(*stableVersion, normalizedPlatform)) {
+      continue;
+    }
+
+    const auto parsed =
+        parseGitHubRelease(QJsonDocument(object).toJson(QJsonDocument::Compact));
+    if (!parsed.release) {
+      return {{}, false, parsed.error};
+    }
+    if (!selected || isNewerUpdateVersion(selected->version, parsed.release->version)) {
+      selected = *parsed.release;
+    }
+  }
+
+  if (selected) {
+    return {*selected, false, {}};
+  }
+  return {{}, releases.size() == kMaximumReleasesPerPage, {}};
+}
+
 std::optional<UpdatePlan> planUpdate(const UpdateRelease &release, const UpdateEnvironment &environment)
 {
   if (!environment.supported) {
@@ -207,6 +283,9 @@ std::optional<UpdatePlan> planUpdate(const UpdateRelease &release, const UpdateE
   const auto platform = environment.platform.toLower();
   if (platform != QStringLiteral("macos") && platform != QStringLiteral("windows") &&
       platform != QStringLiteral("linux")) {
+    return std::nullopt;
+  }
+  if (!isUpdateVersionCompatibleWithPlatform(*releaseVersion, platform)) {
     return std::nullopt;
   }
 
@@ -262,6 +341,23 @@ std::optional<QString> versionFromUpdateTag(const QString &tag)
   }
   const auto parsed = parseVersion(tag.mid(1));
   return parsed ? std::optional<QString>{normalizedVersion(*parsed)} : std::nullopt;
+}
+
+bool isUpdateVersionCompatibleWithPlatform(const QString &version, const QString &platform)
+{
+  const auto parsed = parseVersion(version);
+  if (!parsed) {
+    return false;
+  }
+
+  const auto normalizedPlatform = platform.toLower();
+  if (normalizedPlatform == QStringLiteral("macos")) {
+    return parsed->patch % 2 == 0;
+  }
+  if (normalizedPlatform == QStringLiteral("windows")) {
+    return parsed->patch % 2 == 1;
+  }
+  return normalizedPlatform == QStringLiteral("linux");
 }
 
 bool isNewerUpdateVersion(const QString &current, const QString &candidate)

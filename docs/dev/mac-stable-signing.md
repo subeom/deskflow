@@ -153,6 +153,49 @@ This policy applies only to manually published fork releases. Standard repositor
 `sums.txt` and notarized Developer ID path. Those artifacts are intentionally manual-only and are not accepted
 by the fork updater's `SHA256SUMS.txt` plus pinned-leaf policy.
 
+## Fork release numbering and discovery
+
+This fork uses the final numeric patch component as a platform slot:
+
+- even patch numbers are macOS releases;
+- odd patch numbers are Windows releases;
+- Linux remains manual and does not apply the parity rule.
+
+This is a publishing and updater convention for `subeom/deskflow`, not a change to upstream semantic-version
+handling or to the protocol version. For the release following v2.0.16, `v2.0.17` is reserved for the Windows
+build on the other PC and `v2.0.18` is the macOS build. Never publish one platform into the other platform's
+slot.
+
+Before configuring a package, verify the remote has neither the intended tag nor release for that version.
+Then enforce the slot locally:
+
+```sh
+PLATFORM=macos               # or windows
+VERSION=2.0.18              # final numeric component only
+PATCH="${VERSION##*.}"
+case "$PLATFORM:$((PATCH % 2))" in
+  macos:0|windows:1) ;;
+  *) echo "version/platform parity mismatch" >&2; exit 1 ;;
+esac
+test -z "$(git ls-remote --tags fork \
+  "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}")"
+if gh release view "v$VERSION" --repo subeom/deskflow >/dev/null 2>&1; then
+  echo "release already exists" >&2
+  exit 1
+fi
+```
+
+The remote checks must find no tag or release before the publish operation. A later release must not reuse an
+existing tag.
+
+Because GitHub's `/releases/latest` endpoint is global, it may point at the other platform. The updater therefore
+accepts that response only when its patch parity matches the running platform. A mismatch starts a bounded
+query of the exact pinned release-list URL (`per_page=100`, at most ten pages). It selects the newest compatible
+stable release after the same official-URL, size, digest, duplicate, and asset checks used by the latest-release
+path. A short page with no compatible release proves the search complete; reaching the page bound or parsing an
+invalid compatible candidate fails the check rather than displaying a false update or silently claiming the
+installation is current.
+
 ## The one-time re-grant
 
 The first build that is signed with the identity replaces a build that is signed ad hoc. What macOS stored for that one is a cdhash, which the new build does not

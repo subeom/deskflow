@@ -140,6 +140,19 @@ bool isExactLatestUrl(const QUrl &url)
          url.toEncoded(QUrl::FullyEncoded) == kUrlUpdateCheck.toUtf8();
 }
 
+bool isExactReleaseListUrl(const QUrl &url)
+{
+  if (!isSafeHttpsUrl(url)) {
+    return false;
+  }
+  for (int page = 1; page <= kMaximumUpdateReleaseListPages; ++page) {
+    if (url.toEncoded(QUrl::FullyEncoded) == kUrlUpdateReleaseList.arg(page).toUtf8()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool isExactAssetUrl(const QUrl &url)
 {
   if (!isSafeHttpsUrl(url) || url.host() != QStringLiteral("github.com") || url.hasQuery() ||
@@ -193,7 +206,7 @@ struct QtUpdateNetwork::Request
 bool isAllowedUpdateUrl(const QUrl &url, UpdateRequestKind kind)
 {
   if (kind == UpdateRequestKind::Metadata) {
-    return isExactLatestUrl(url);
+    return isExactLatestUrl(url) || isExactReleaseListUrl(url);
   }
   return isExactAssetUrl(url);
 }

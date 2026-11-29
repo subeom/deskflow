@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, then release and install Deskflow v2.0.17.
+**Goal:** Add a live, default-on macOS input-indicator option that controls whether the existing single `NSPanel` joins all Spaces and assists full-screen applications, enforce even-macOS/odd-Windows release discovery, then release and install Deskflow v2.0.18. Reserve v2.0.17 for Windows on the other PC.
 
 **Architecture:** `gui/inputIndicatorShowOverFullScreen` flows from Settings through the existing controller live-setter pattern into `MacInputIndicatorPanelOptions` and one panel setter. The panel changes only `NSWindow.collectionBehavior` on its owned `NSPanel`; true keeps the v2.0.16 `CanJoinAllSpaces | FullScreenAuxiliary | Transient` behavior, while false leaves `Transient` only. No duplicate panel, re-show, or follower-state reset is introduced.
 
@@ -487,12 +487,12 @@ git commit -m "feat(input): configure full-screen indicator visibility" \
   -m "Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>"
 ```
 
-### Task 7: Package Deskflow v2.0.17
+### Task 7: Package Deskflow v2.0.18
 
 **Files:**
 - No source files unless a build failure requires a focused correction.
 - Create release artifacts outside the repository:
-  `files/release-v2.0.17/deskflow-2.0.17-macos-arm64.dmg`
+  `files/release-v2.0.18/deskflow-2.0.18-macos-arm64.dmg`
   and `SHA256SUMS.txt`.
 
 - [ ] **Step 1: Confirm release absence and create the local release ref/tag**
@@ -502,10 +502,10 @@ git fetch fork
 test "$(git rev-parse fork/master)" = \
   2ca7d1728fc1ce2aa521d4a61ebc5bf23135cd48
 test -z "$(git ls-remote --tags fork \
-  refs/tags/v2.0.17 refs/tags/v2.0.17^{})"
-git branch release/v2.0.17 HEAD
-git tag -a v2.0.17 -m "Deskflow v2.0.17" HEAD
-test "$(git rev-parse v2.0.17^{commit})" = \
+  refs/tags/v2.0.17 refs/tags/v2.0.18 refs/tags/v2.0.18^{})"
+git branch release/v2.0.18 HEAD
+git tag -a v2.0.18 -m "Deskflow v2.0.18" HEAD
+test "$(git rev-parse v2.0.18^{commit})" = \
   "$(git rev-parse HEAD)"
 ```
 
@@ -521,19 +521,19 @@ CMAKE_COMPILE_WARNING_AS_ERROR=ON
 arm64
 macOS 14
 SKIP_BUILD_TESTS=ON
-PACKAGE_VERSION_LABEL=2.0.17
+PACKAGE_VERSION_LABEL=2.0.18
 CPack DragNDrop
 stable leaf 39b1c21df0ba75cdde058fcbb09a1ad38aef8055
 ```
 
-`PACKAGE_VERSION_LABEL` must remain 2.0.17 through configure and package.
+`PACKAGE_VERSION_LABEL` must remain 2.0.18 through configure and package.
 
 - [ ] **Step 3: Verify DMG and app**
 
 Require:
 
 ```bash
-hdiutil verify deskflow-2.0.17-macos-arm64.dmg
+hdiutil verify deskflow-2.0.18-macos-arm64.dmg
 lipo -archs Deskflow.app/Contents/MacOS/Deskflow
 lipo -archs Deskflow.app/Contents/MacOS/deskflow-core
 codesign --verify --deep --strict Deskflow.app
@@ -548,7 +548,7 @@ Record GUI/core version, CDHash, 20 signed code objects, 19 Mach-O files/0 depen
 
 ```bash
 cd "$ARTIFACTS"
-shasum -a 256 deskflow-2.0.17-macos-arm64.dmg \
+shasum -a 256 deskflow-2.0.18-macos-arm64.dmg \
   > SHA256SUMS.txt
 test "$(stat -f %z SHA256SUMS.txt)" = 98
 shasum -a 256 -c SHA256SUMS.txt
@@ -556,7 +556,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 Do not modify either file after hashing.
 
-### Task 8: Publish Deskflow v2.0.17
+### Task 8: Publish Deskflow v2.0.18
 
 **Files:**
 - Create: session artifact release notes and API snapshot outside repository.
@@ -573,7 +573,7 @@ git -c credential.helper= \
 git -c credential.helper= \
   -c 'credential.helper=!gh auth git-credential' \
   push fork \
-  refs/tags/v2.0.17:refs/tags/v2.0.17
+  refs/tags/v2.0.18:refs/tags/v2.0.18
 ```
 
 No `--force`; no upstream/SSH fallback.
@@ -581,14 +581,14 @@ No `--force`; no upstream/SSH fallback.
 - [ ] **Step 2: Create the Latest release**
 
 ```bash
-gh release create v2.0.17 \
+gh release create v2.0.18 \
   --repo subeom/deskflow \
   --target master \
   --verify-tag \
   --latest \
-  --title 'Deskflow 2.0.17' \
+  --title 'Deskflow 2.0.18' \
   --notes-file "$ARTIFACTS/release-notes.md" \
-  "$ARTIFACTS/deskflow-2.0.17-macos-arm64.dmg" \
+  "$ARTIFACTS/deskflow-2.0.18-macos-arm64.dmg" \
   "$ARTIFACTS/SHA256SUMS.txt"
 ```
 
@@ -596,15 +596,15 @@ Notes must say Apple silicon macOS only and no Windows build/claim. Mention the 
 
 - [ ] **Step 3: API and byte-equal redownload verification**
 
-Require Latest=v2.0.17, draft/prerelease false, two assets, exact names/sizes/digests, and `cmp` equality between preupload and downloaded DMG/manifest.
+Require Latest=v2.0.18, draft/prerelease false, two assets, exact names/sizes/digests, and `cmp` equality between preupload and downloaded DMG/manifest.
 
-### Task 9: Install v2.0.17 with rollback
+### Task 9: Install v2.0.18 with rollback
 
 **Files:**
 - No repository changes.
-- Create: `~/Deskflow-backups/<timestamp>-v2.0.17-preinstall`.
+- Create: `~/Deskflow-backups/<timestamp>-v2.0.18-preinstall`.
 
-- [ ] **Step 1: Snapshot live v2.0.17 pre-state accurately**
+- [ ] **Step 1: Snapshot live v2.0.16 pre-state accurately**
 
 Record installed v2.0.16 app/core version and CDHashes, GUI/core literal PIDs, 24800 listener and established clients, DR, closeToTray, lastVersion, update state, config/TLS/state/plist/cache hashes, active crash reports, and display state. The actual version at install time is expected to be 2.0.16, not a hard-coded PID.
 
@@ -614,20 +614,20 @@ Copy `/Applications/Deskflow.app`, `~/Library/Deskflow`, update cache, state fil
 
 - [ ] **Step 3: Mount, verify, atomically swap, and relaunch**
 
-Verify the published DMG SHA after download and while mounted. Stage on the `/Applications` volume, stop literal GUI/core PIDs, rename the old app into a hidden rollback path, rename the staged v2.0.17 app to `/Applications/Deskflow.app`, verify, then `open -g`.
+Verify the published DMG SHA after download and while mounted. Stage on the `/Applications` volume, stop literal GUI/core PIDs, rename the old app into a hidden rollback path, rename the staged v2.0.18 app to `/Applications/Deskflow.app`, verify, then `open -g`.
 
 - [ ] **Step 4: Health check and rollback on any failure**
 
 Require:
 
-- v2.0.16 -> v2.0.17.0 app version.
+- v2.0.16 -> v2.0.18.0 app version.
 - new GUI/core PIDs and parentage.
 - one listener on 24800 and client count compared to preinstall.
 - stable app/core CDHashes and same DR/TCC identity.
-- `closeToTray=true`, `enableUpdateCheck=true`, `lastVersion=2.0.17.0`.
+- `closeToTray=true`, `enableUpdateCheck=true`, `lastVersion=2.0.18.0`.
 - if `gui/inputIndicatorShowOverFullScreen` is absent, it resolves as true and is not forced into the config just by reading.
 - TLS preserved byte-for-byte; expected only lastVersion/runtime fields change.
-- updater snapshot/tag v2.0.17, no failed/rate-limit loop.
+- updater snapshot/tag v2.0.18, no failed/rate-limit loop.
 - zero new active crash reports for 90 seconds.
 - no TCC reset.
 

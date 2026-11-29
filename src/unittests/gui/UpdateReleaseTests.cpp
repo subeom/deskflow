@@ -14,7 +14,9 @@
 
 using deskflow::gui::UpdateEnvironment;
 using deskflow::gui::UpdateInstallMode;
+using deskflow::gui::isUpdateVersionCompatibleWithPlatform;
 using deskflow::gui::parseChecksumManifest;
+using deskflow::gui::parseCompatibleGitHubReleaseList;
 using deskflow::gui::parseGitHubRelease;
 using deskflow::gui::planUpdate;
 
@@ -64,6 +66,33 @@ QJsonArray automaticAssets()
       ),
       asset(QStringLiteral("SHA256SUMS.txt"), QString::fromLatin1(kTag), QString::fromLatin1(kSumsDigest), 97)
   };
+}
+
+QJsonArray automaticAssetsFor(const QString &version)
+{
+  const auto tag = QStringLiteral("v%1").arg(version);
+  return {
+      asset(
+          QStringLiteral("deskflow-%1-macos-arm64.dmg").arg(version), tag,
+          QString::fromLatin1(kArmDigest), 30'437'214
+      ),
+      asset(
+          QStringLiteral("SHA256SUMS.txt"), tag, QString::fromLatin1(kSumsDigest), 97
+      )
+  };
+}
+
+QJsonObject releaseObjectFor(const QString &version)
+{
+  return releaseObject(
+      automaticAssetsFor(version), QStringLiteral("v%1").arg(version),
+      QStringLiteral("https://github.com/subeom/deskflow/releases/tag/v%1").arg(version)
+  );
+}
+
+QByteArray releaseListJson(const QJsonArray &releases)
+{
+  return QJsonDocument(releases).toJson(QJsonDocument::Compact);
 }
 
 UpdateEnvironment directMac(const QString &architecture)
@@ -211,6 +240,85 @@ void UpdateReleaseTests::version_normalizationAcceptsOnlyStableShapes()
   }
 }
 
+void UpdateReleaseTests::platformParity_acceptsMacEvenWindowsOddAndLinuxUnchanged()
+{
+  QVERIFY(isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.18"), QStringLiteral("macos")));
+  QVERIFY(!isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.17"), QStringLiteral("macos")));
+  QVERIFY(isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.17"), QStringLiteral("windows")));
+  QVERIFY(!isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.18"), QStringLiteral("windows")));
+  QVERIFY(isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.17"), QStringLiteral("linux")));
+  QVERIFY(isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.18"), QStringLiteral("linux")));
+  QVERIFY(!isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.18.0"), QStringLiteral("macos")));
+  QVERIFY(!isUpdateVersionCompatibleWithPlatform(QStringLiteral("2.0.18"), QStringLiteral("freebsd")));
+
+  const auto macRelease =
+      parseGitHubRelease(QJsonDocument(releaseObjectFor(QStringLiteral("2.0.18"))).toJson());
+  const auto windowsRelease =
+      parseGitHubRelease(QJsonDocument(releaseObjectFor(QStringLiteral("2.0.17"))).toJson());
+  QVERIFY(macRelease.release);
+  QVERIFY(windowsRelease.release);
+  QVERIFY(planUpdate(*macRelease.release, directMac(QStringLiteral("arm64"))));
+  QVERIFY(!planUpdate(*windowsRelease.release, directMac(QStringLiteral("arm64"))));
+  const auto windowsPlan = planUpdate(
+      *windowsRelease.release,
+      {QStringLiteral("windows"), QStringLiteral("x86_64"), false, false}
+  );
+  QVERIFY(windowsPlan);
+  QCOMPARE(windowsPlan->mode, UpdateInstallMode::Manual);
+}
+
+void UpdateReleaseTests::compatibleReleaseList_selectsPlatformReleaseAndHandlesBounds()
+{
+  QJsonArray releases{
+      releaseObjectFor(QStringLiteral("2.0.17")),
+      releaseObjectFor(QStringLiteral("2.0.16")),
+  };
+  const auto mac = parseCompatibleGitHubReleaseList(
+      releaseListJson(releases), QStringLiteral("macos")
+  );
+  QVERIFY2(mac.error.isEmpty(), qPrintable(mac.error));
+  QVERIFY(mac.release);
+  QCOMPARE(mac.release->version, QStringLiteral("2.0.16"));
+  QVERIFY(!mac.moreAvailable);
+
+  const auto windows = parseCompatibleGitHubReleaseList(
+      releaseListJson(releases), QStringLiteral("windows")
+  );
+  QVERIFY(windows.release);
+  QCOMPARE(windows.release->version, QStringLiteral("2.0.17"));
+
+  const auto wrongParityOnly = parseCompatibleGitHubReleaseList(
+      releaseListJson(QJsonArray{releaseObjectFor(QStringLiteral("2.0.17"))}),
+      QStringLiteral("macos")
+  );
+  QVERIFY2(wrongParityOnly.error.isEmpty(), qPrintable(wrongParityOnly.error));
+  QVERIFY(!wrongParityOnly.release);
+  QVERIFY(!wrongParityOnly.moreAvailable);
+
+  QJsonArray fullPage;
+  for (int index = 0; index < 100; ++index) {
+    fullPage.append(releaseObjectFor(QStringLiteral("2.0.%1").arg(index * 2 + 1)));
+  }
+  const auto nextPage = parseCompatibleGitHubReleaseList(
+      releaseListJson(fullPage), QStringLiteral("macos")
+  );
+  QVERIFY2(nextPage.error.isEmpty(), qPrintable(nextPage.error));
+  QVERIFY(!nextPage.release);
+  QVERIFY(nextPage.moreAvailable);
+
+  auto invalidCompatible = releaseObjectFor(QStringLiteral("2.0.18"));
+  auto invalidAssets = invalidCompatible.value(QStringLiteral("assets")).toArray();
+  auto invalidInstaller = invalidAssets.first().toObject();
+  invalidInstaller.remove(QStringLiteral("digest"));
+  invalidAssets.replace(0, invalidInstaller);
+  invalidCompatible.insert(QStringLiteral("assets"), invalidAssets);
+  const auto invalid = parseCompatibleGitHubReleaseList(
+      releaseListJson(QJsonArray{invalidCompatible}), QStringLiteral("macos")
+  );
+  QVERIFY(!invalid.release);
+  QVERIFY(!invalid.error.isEmpty());
+}
+
 void UpdateReleaseTests::updatePlan_selectsExactArchitectureAndNeverFallbacks()
 {
   auto assets = automaticAssets();
@@ -249,30 +357,39 @@ void UpdateReleaseTests::updatePlan_selectsExactArchitectureAndNeverFallbacks()
 
 void UpdateReleaseTests::updatePlan_keepsWindowsLinuxAndPackageManagedMacManual()
 {
-  const auto parsed = parseGitHubRelease(releaseJson(automaticAssets()));
-  QVERIFY(parsed.release);
+  const auto macParsed = parseGitHubRelease(releaseJson(automaticAssets()));
+  const auto windowsParsed = parseGitHubRelease(
+      QJsonDocument(releaseObjectFor(QStringLiteral("2.0.7"))).toJson()
+  );
+  QVERIFY(macParsed.release);
+  QVERIFY(windowsParsed.release);
 
-  const QList<UpdateEnvironment> manual{
-      {QStringLiteral("windows"), QStringLiteral("x86_64"), false, false},
-      {QStringLiteral("windows"), QStringLiteral("arm64"), false, false},
-      {QStringLiteral("linux"), QStringLiteral("x86_64"), true, false},
-      {QStringLiteral("macos"), QStringLiteral("arm64"), true, false},
+  const QList<QPair<UpdateEnvironment, deskflow::gui::UpdateRelease>> manual{
+      {{QStringLiteral("windows"), QStringLiteral("x86_64"), false, false},
+       *windowsParsed.release},
+      {{QStringLiteral("windows"), QStringLiteral("arm64"), false, false},
+       *windowsParsed.release},
+      {{QStringLiteral("linux"), QStringLiteral("x86_64"), true, false},
+       *macParsed.release},
+      {{QStringLiteral("macos"), QStringLiteral("arm64"), true, false},
+       *macParsed.release},
   };
-  for (const auto &environment : manual) {
-    const auto plan = planUpdate(*parsed.release, environment);
+  for (const auto &[environment, release] : manual) {
+    const auto plan = planUpdate(release, environment);
     QVERIFY2(plan, qPrintable(environment.platform));
     QCOMPARE(plan->mode, UpdateInstallMode::Manual);
     QVERIFY(!plan->installer);
-    QCOMPARE(plan->releaseUrl, parsed.release->pageUrl);
+    QCOMPARE(plan->releaseUrl, release.pageUrl);
   }
 
-  QVERIFY(!planUpdate(*parsed.release, {QStringLiteral("freebsd"), QStringLiteral("x86_64"), false, false}));
+  QVERIFY(!planUpdate(*macParsed.release, {QStringLiteral("freebsd"), QStringLiteral("x86_64"), false, false}));
+  QVERIFY(!planUpdate(*macParsed.release, {QStringLiteral("windows"), QStringLiteral("x86_64"), false, false}));
 
-  auto invalidVersion = *parsed.release;
+  auto invalidVersion = *macParsed.release;
   invalidVersion.version = QStringLiteral("2.0.6.1");
   QVERIFY(!planUpdate(invalidVersion, directMac(QStringLiteral("arm64"))));
 
-  auto mismatchedTag = *parsed.release;
+  auto mismatchedTag = *macParsed.release;
   mismatchedTag.tag = QStringLiteral("v2.0.7");
   mismatchedTag.pageUrl =
       QUrl(QStringLiteral("https://github.com/subeom/deskflow/releases/tag/v2.0.7"));

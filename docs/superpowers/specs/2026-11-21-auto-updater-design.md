@@ -334,12 +334,19 @@ current version from its own binary and either reports:
 3. If checking is enabled, or the user chose `Check now`, `VersionChecker::checkLatest(reason)` transitions to
    `Checking`. Startup never blocks window display or core start.
 4. The checker sends a conditional GET to the pinned latest-release endpoint. It uses a stored ETag only for
-   this exact endpoint.
-5. A `304 Not Modified` path loads and revalidates the previously sanitized release plan snapshot. A missing,
+   this exact endpoint. This fork assigns even stable patch numbers to macOS and odd patch numbers to
+   Windows. Linux is unchanged. If the global latest release has the other platform's parity, the checker
+   queries the exact pinned release-list endpoint (`per_page=100`, at most ten pages) until it selects the
+   newest compatible stable release or proves the list is exhausted. No download URL or redirect is accepted
+   outside the existing updater policy.
+5. A compatible-release fallback preserves the latest endpoint's ETag cache while storing only a sanitized,
+   compatible release snapshot. A malformed compatible entry, over-limit page, or search limit is a failed
+   check; it must not be translated into `UpToDate` or a manual prompt for the other platform.
+6. A `304 Not Modified` path loads and revalidates the previously sanitized release plan snapshot. A missing,
    invalid, oversized, or version-mismatched snapshot is a failed check, not `UpToDate`.
-6. A `200` response is size-bounded and parsed. Drafts and prereleases are rejected even if the endpoint or a
+7. A `200` response is size-bounded and parsed. Drafts and prereleases are rejected even if the endpoint or a
    fixture returns one.
-7. The release tag must be a stable three-component version. `candidate <= current` transitions to
+8. The release tag must be a stable three-component version. `candidate <= current` transitions to
    `UpToDate` and causes stale staged data to be cleaned. The current app never downgrades.
 
 ### 4.3 Manual platform result
@@ -451,10 +458,11 @@ open the real keychain.
 
 ### 5.2 Release URL policy
 
-The metadata URL is compiled:
+The metadata URLs are compiled:
 
 ```text
 https://api.github.com/repos/subeom/deskflow/releases/latest
+https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=<1..10>
 ```
 
 `Settings::Gui::UpdateCheckUrl` is retired as an input. A persisted value from an older build is ignored, and
@@ -465,7 +473,8 @@ Allowed URL forms:
 
 | Purpose | Allowed form |
 | --- | --- |
-| Release metadata | exact `https://api.github.com/repos/subeom/deskflow/releases/latest` |
+| Latest release metadata | exact `https://api.github.com/repos/subeom/deskflow/releases/latest` |
+| Compatible release search | exact `https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=<1..10>` |
 | Release page | exact `https://github.com/subeom/deskflow/releases/tag/<stable-tag>` |
 | Direct asset URL | exact `https://github.com/subeom/deskflow/releases/download/<stable-tag>/<safe-asset-name>` |
 | Terminal asset redirect | exact hosts `release-assets.githubusercontent.com`, `objects.githubusercontent.com`, or `github-releases.githubusercontent.com` |
@@ -983,8 +992,10 @@ policy plus a separate design is required before either can be added.
 The feature is accepted when all of the following are true:
 
 1. An actual latest-stable query targets only
-   `https://api.github.com/repos/subeom/deskflow/releases/latest`.
-2. Drafts and prereleases never enter a plan, and candidate `<= current` produces `UpToDate`.
+   `https://api.github.com/repos/subeom/deskflow/releases/latest`; a wrong-parity fallback may additionally
+   target only the exact bounded release-list form documented in section 5.2.
+2. Drafts and prereleases never enter a plan, wrong-platform parity is never offered, and candidate
+   `<= current` produces `UpToDate`.
 3. v2.0.5's current stable asset shape is accepted on ARM64 macOS; an x64 host never accepts the ARM64 DMG.
 4. `SHA256SUMS.txt` is mandatory for automatic macOS staging, while `sums.txt` is rejected.
 5. The selected DMG size, GitHub digest, computed SHA-256, checksum line, and cached manifest all agree.
@@ -1102,7 +1113,8 @@ directory exists.
 | Relaunch can return a detached PID before the new app is actually usable. | Require a one-use 30-second ready handshake after MainWindow initialization. A launch return value alone is not success. |
 | Rolling back after a successful bundle swap depends on OS/process behavior. | Keep the old backup until readiness, terminate only the candidate PID spawned by the helper, restore by inverse rename, and require old-process readiness before reporting `rolled-back`. |
 | The app could be running from an unsupported development build. | A non-direct, debug, symlinked, `/Volumes`, package-owned, or path-unverifiable app is manual only. Tests under the build directory cannot self-install. |
-| GitHub rate limits can block unauthenticated checks. | Use ETag, one startup check, bounded manual checks, no token/keychain, persisted retry time, and explicit rate-limit state. |
+| GitHub rate limits can block unauthenticated checks. | Use ETag, one startup check, bounded manual checks, no token/keychain, persisted retry time, and explicit rate-limit state. A wrong-parity fallback adds at most ten bounded release-list pages and one retry per page. |
+| A global latest release can belong to the other platform after even-macOS/odd-Windows numbering is introduced. | Gate candidate patch parity before planning, then perform exact, bounded release-list discovery. Keep Linux manual behavior unchanged and fail closed if no result can be proved within the page bound. |
 
 ## 15. Deliverable boundary
 

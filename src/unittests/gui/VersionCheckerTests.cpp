@@ -37,6 +37,11 @@ namespace {
 constexpr auto kInstallerName = "deskflow-2.0.6-macos-arm64.dmg";
 constexpr auto kRunningVersion = "2.0.5";
 
+QString installerName(const QString &version)
+{
+  return QStringLiteral("deskflow-%1-macos-arm64.dmg").arg(version);
+}
+
 QString digest(const QByteArray &payload)
 {
   return QStringLiteral("sha256:%1").arg(
@@ -49,26 +54,32 @@ QByteArray installerPayload()
   return QByteArrayLiteral("synthetic verified update");
 }
 
-QByteArray checksumPayload(const QByteArray &installer = installerPayload())
+QByteArray checksumPayload(
+    const QByteArray &installer = installerPayload(),
+    const QString &version = QStringLiteral("2.0.6")
+)
 {
-  return QStringLiteral("%1  %2\n").arg(digest(installer).mid(7), QString::fromLatin1(kInstallerName)).toUtf8();
+  return QStringLiteral("%1  %2\n")
+      .arg(digest(installer).mid(7), installerName(version))
+      .toUtf8();
 }
 
 QByteArray releaseJson(const QString &version = QStringLiteral("2.0.6"), bool includeArm = true)
 {
   const auto tag = QStringLiteral("v%1").arg(version);
+  const auto assetName = installerName(version);
   QJsonArray assets;
   if (includeArm) {
     assets.append(QJsonObject{
-        {"name", QString::fromLatin1(kInstallerName)},
+        {"name", assetName},
         {"browser_download_url",
          QStringLiteral("https://github.com/subeom/deskflow/releases/download/%1/%2")
-             .arg(tag, QString::fromLatin1(kInstallerName))},
+             .arg(tag, assetName)},
         {"size", installerPayload().size()},
         {"digest", digest(installerPayload())},
     });
   }
-  const auto sums = checksumPayload();
+  const auto sums = checksumPayload(installerPayload(), version);
   assets.append(QJsonObject{
       {"name", QStringLiteral("SHA256SUMS.txt")},
       {"browser_download_url",
@@ -84,6 +95,15 @@ QByteArray releaseJson(const QString &version = QStringLiteral("2.0.6"), bool in
       {"assets", assets},
   })
       .toJson(QJsonDocument::Compact);
+}
+
+QByteArray releaseListJson(const QList<QString> &versions)
+{
+  QJsonArray releases;
+  for (const auto &version : versions) {
+    releases.append(QJsonDocument::fromJson(releaseJson(version)).object());
+  }
+  return QJsonDocument(releases).toJson(QJsonDocument::Compact);
 }
 
 struct FakeCall
@@ -190,6 +210,143 @@ void VersionCheckerTests::checkLatest_deduplicatesInFlightAndUsesPinnedEndpoint(
   QCOMPARE(fakeNetwork->calls.size(), 2);
 }
 
+void VersionCheckerTests::checkLatest_fallsBackToCompatibleReleasePage()
+{
+  QTemporaryDir temporary;
+  QVERIFY(temporary.isValid());
+  auto network = std::make_unique<FakeUpdateNetwork>();
+  auto *fakeNetwork = network.get();
+  VersionChecker checker(
+      std::move(network), directMac(), QStringLiteral("2.0.4"),
+      QDir(temporary.path()).filePath(QStringLiteral("updates")),
+      std::make_unique<FakeUpdateVerifier>(true), 0
+  );
+  checker.checkLatest();
+  fakeNetwork->complete(
+      0, success(releaseJson(QStringLiteral("2.0.7")), QStringLiteral("\"latest-etag\""))
+  );
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+  QCOMPARE(
+      fakeNetwork->calls.at(1).url,
+      QUrl(QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=1"))
+  );
+  fakeNetwork->complete(
+      1, success(releaseListJson({QStringLiteral("2.0.7"), QStringLiteral("2.0.6")}))
+  );
+  QCOMPARE(fakeNetwork->calls.size(), 3);
+  QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::DownloadingChecksums);
+  QCOMPARE(checker.status().version, QStringLiteral("2.0.6"));
+  QCOMPARE(fakeNetwork->calls.at(2).options.kind, deskflow::gui::UpdateRequestKind::Checksum);
+}
+
+void VersionCheckerTests::checkLatest_followsCompatibleReleasePagination()
+{
+  QTemporaryDir temporary;
+  QVERIFY(temporary.isValid());
+  QList<QString> firstPage;
+  for (int index = 0; index < 100; ++index) {
+    firstPage.append(QStringLiteral("2.0.%1").arg(201 - index * 2));
+  }
+
+  auto network = std::make_unique<FakeUpdateNetwork>();
+  auto *fakeNetwork = network.get();
+  VersionChecker checker(
+      std::move(network), directMac(), QStringLiteral("2.0.0"),
+      QDir(temporary.path()).filePath(QStringLiteral("updates")),
+      std::make_unique<FakeUpdateVerifier>(true), 0
+  );
+  checker.checkLatest();
+  fakeNetwork->complete(0, success(releaseJson(QStringLiteral("2.0.201"))));
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+  fakeNetwork->complete(1, success(releaseListJson(firstPage)));
+  QCOMPARE(fakeNetwork->calls.size(), 3);
+  QCOMPARE(
+      fakeNetwork->calls.at(2).url,
+      QUrl(QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=2"))
+  );
+  fakeNetwork->complete(2, success(releaseListJson({QStringLiteral("2.0.2")})));
+  QCOMPARE(fakeNetwork->calls.size(), 4);
+  QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::DownloadingChecksums);
+  QCOMPARE(checker.status().version, QStringLiteral("2.0.2"));
+}
+
+void VersionCheckerTests::checkLatest_boundedReleaseSearchFailsClosed()
+{
+  QTemporaryDir temporary;
+  QVERIFY(temporary.isValid());
+  QList<QString> wrongParityPage;
+  for (int index = 0; index < 100; ++index) {
+    wrongParityPage.append(QStringLiteral("2.0.%1").arg(index * 2 + 1));
+  }
+  const auto listPage = releaseListJson(wrongParityPage);
+
+  auto network = std::make_unique<FakeUpdateNetwork>();
+  auto *fakeNetwork = network.get();
+  VersionChecker checker(
+      std::move(network), directMac(), QStringLiteral("2.0.0"),
+      QDir(temporary.path()).filePath(QStringLiteral("updates")),
+      std::make_unique<FakeUpdateVerifier>(true), 0
+  );
+  checker.checkLatest();
+  fakeNetwork->complete(0, success(releaseJson(QStringLiteral("2.0.199"))));
+  for (int page = 1; page <= 10; ++page) {
+    fakeNetwork->complete(page, success(listPage));
+  }
+  QCOMPARE(fakeNetwork->calls.size(), 11);
+  QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::Failed);
+  QVERIFY(checker.status().userError.contains(QStringLiteral("bounded release search")));
+}
+
+void VersionCheckerTests::checkLatest_otherParityLatestLeavesMacUpToDate()
+{
+  QTemporaryDir temporary;
+  QVERIFY(temporary.isValid());
+  auto network = std::make_unique<FakeUpdateNetwork>();
+  auto *fakeNetwork = network.get();
+  VersionChecker checker(
+      std::move(network), directMac(), QStringLiteral("2.0.6"),
+      QDir(temporary.path()).filePath(QStringLiteral("updates")),
+      std::make_unique<FakeUpdateVerifier>(true), 0
+  );
+  checker.checkLatest();
+  fakeNetwork->complete(0, success(releaseJson(QStringLiteral("2.0.7"))));
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+  fakeNetwork->complete(
+      1, success(releaseListJson({QStringLiteral("2.0.7"), QStringLiteral("2.0.6")}))
+  );
+  QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::UpToDate);
+  QCOMPARE(checker.status().version, QString());
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+}
+
+void VersionCheckerTests::checkLatest_evenLatestSelectsWindowsOddRelease()
+{
+  QTemporaryDir temporary;
+  QVERIFY(temporary.isValid());
+  auto network = std::make_unique<FakeUpdateNetwork>();
+  auto *fakeNetwork = network.get();
+  VersionChecker checker(
+      std::move(network),
+      UpdateEnvironment{QStringLiteral("windows"), QStringLiteral("x86_64"), false, false},
+      QStringLiteral("2.0.16"),
+      QDir(temporary.path()).filePath(QStringLiteral("updates")),
+      std::make_unique<FakeUpdateVerifier>(true), 0
+  );
+  checker.checkLatest();
+  fakeNetwork->complete(0, success(releaseJson(QStringLiteral("2.0.18"))));
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+  fakeNetwork->complete(
+      1, success(releaseListJson({QStringLiteral("2.0.18"), QStringLiteral("2.0.17")}))
+  );
+  QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::ManualAvailable);
+  QCOMPARE(checker.status().version, QStringLiteral("2.0.17"));
+  QCOMPARE(
+      checker.status().releaseUrl,
+      QUrl(QStringLiteral("https://github.com/subeom/deskflow/releases/tag/v2.0.17"))
+  );
+  QCOMPARE(fakeNetwork->calls.size(), 2);
+}
+
 void VersionCheckerTests::checkLatest_upToDateUsesOnlyBoundedCachedSnapshotOn304()
 {
   QTemporaryDir temporary;
@@ -200,8 +357,8 @@ void VersionCheckerTests::checkLatest_upToDateUsesOnlyBoundedCachedSnapshotOn304
       1,
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest"),
       QStringLiteral("\"stable-etag\""),
-      releaseJson(QStringLiteral("2.0.5")),
-      QStringLiteral("2.0.5"),
+      releaseJson(QStringLiteral("2.0.4")),
+      QStringLiteral("2.0.4"),
       QDateTime::fromSecsSinceEpoch(1'000, QTimeZone::UTC),
       QDateTime::currentDateTimeUtc()
   };
@@ -233,8 +390,8 @@ void VersionCheckerTests::checkLatest_futureRateLimitUsesValidSnapshotWithoutReq
       1,
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest"),
       QStringLiteral("\"stable-etag\""),
-      releaseJson(QString::fromLatin1(kRunningVersion)),
-      QString::fromLatin1(kRunningVersion),
+      releaseJson(QStringLiteral("2.0.4")),
+      QStringLiteral("2.0.4"),
       retryAt,
       QDateTime::currentDateTimeUtc()
   };
@@ -269,8 +426,8 @@ void VersionCheckerTests::checkLatest_rateLimitUsesValidSnapshotWithoutError()
       1,
       QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest"),
       QStringLiteral("\"stable-etag\""),
-      releaseJson(QString::fromLatin1(kRunningVersion)),
-      QString::fromLatin1(kRunningVersion),
+      releaseJson(QStringLiteral("2.0.4")),
+      QStringLiteral("2.0.4"),
       QDateTime::fromSecsSinceEpoch(1'000, QTimeZone::UTC),
       QDateTime::currentDateTimeUtc()
   };
@@ -339,7 +496,7 @@ void VersionCheckerTests::checkLatest_rateLimitWithoutCacheDefersOneCheck()
   QTest::qWait(100);
   QCOMPARE(fakeNetwork->calls.size(), 2);
   QVERIFY(checker.isChecking());
-  fakeNetwork->complete(1, success(releaseJson(QString::fromLatin1(kRunningVersion))));
+  fakeNetwork->complete(1, success(releaseJson(QStringLiteral("2.0.4"))));
   QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::UpToDate);
   QCOMPARE(updateErrors.size(), 0);
 }
@@ -371,12 +528,16 @@ void VersionCheckerTests::checkLatest_manualPlatformsNeverDownload()
 {
   auto serviceMac = directMac();
   serviceMac.serviceMode = true;
-  for (const auto &environment : {
-           UpdateEnvironment{QStringLiteral("windows"), QStringLiteral("arm64"), false, false},
-           UpdateEnvironment{QStringLiteral("windows"), QStringLiteral("x86_64"), false, false},
-           UpdateEnvironment{QStringLiteral("linux"), QStringLiteral("x86_64"), false, false},
-           UpdateEnvironment{QStringLiteral("macos"), QStringLiteral("arm64"), true, true},
-           serviceMac}) {
+  for (const auto &[environment, release] : QList<QPair<UpdateEnvironment, QString>>{
+           {{QStringLiteral("windows"), QStringLiteral("arm64"), false, false},
+            QStringLiteral("2.0.7")},
+           {{QStringLiteral("windows"), QStringLiteral("x86_64"), false, false},
+            QStringLiteral("2.0.7")},
+           {{QStringLiteral("linux"), QStringLiteral("x86_64"), false, false},
+            QStringLiteral("2.0.6")},
+           {{QStringLiteral("macos"), QStringLiteral("arm64"), true, true},
+            QStringLiteral("2.0.6")},
+           {serviceMac, QStringLiteral("2.0.6")}}) {
     QTemporaryDir temporary;
     QVERIFY(temporary.isValid());
     auto network = std::make_unique<FakeUpdateNetwork>();
@@ -387,7 +548,7 @@ void VersionCheckerTests::checkLatest_manualPlatformsNeverDownload()
         std::make_unique<FakeUpdateVerifier>(true), 0
     );
     checker.checkLatest();
-    fakeNetwork->complete(0, success(releaseJson()));
+    fakeNetwork->complete(0, success(releaseJson(release)));
     QCOMPARE(checker.status().phase, UpdateStatusSnapshot::Phase::ManualAvailable);
     QCOMPARE(fakeNetwork->calls.size(), 1);
   }

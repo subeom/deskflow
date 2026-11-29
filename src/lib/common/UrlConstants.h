@@ -20,6 +20,11 @@ const auto kUrlDownload = QStringLiteral("%1/download?%2").arg(kUrlApp, kUrlSour
 const auto kUrlWiki = QStringLiteral("%1/wiki?%2").arg(kUrlApp, kUrlSourceQuery);
 const auto kUrlUpdateCheck =
     QStringLiteral("https://api.github.com/repos/subeom/deskflow/releases/latest");
+constexpr int kMaximumUpdateReleaseListPages = 10;
+const auto kUrlUpdateReleaseList =
+    QStringLiteral(
+        "https://api.github.com/repos/subeom/deskflow/releases?per_page=100&page=%1"
+    );
 
 #if defined(Q_OS_LINUX)
 const auto kUrlGnomeTrayFix = QStringLiteral("https://extensions.gnome.org/extension/615/appindicator-support/");

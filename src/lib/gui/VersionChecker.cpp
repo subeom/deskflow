@@ -212,6 +212,9 @@ void VersionChecker::checkLatest(UpdateCheckReason reason)
   m_plan.reset();
   m_sums.reset();
   m_release.reset();
+  m_latestReleaseEtag.clear();
+  m_releaseListAttempt = 0;
+  m_releaseListPage = 1;
   if (!refreshEnvironment()) {
     return;
   }
@@ -255,6 +258,9 @@ void VersionChecker::cancel()
   m_sums.reset();
   m_staged.reset();
   m_release.reset();
+  m_latestReleaseEtag.clear();
+  m_releaseListAttempt = 0;
+  m_releaseListPage = 1;
   m_checking = false;
   setStatus({UpdateStatusSnapshot::Phase::Idle, {}, {}, {}, false});
 }
@@ -293,6 +299,28 @@ void VersionChecker::requestLatest()
   );
   if (m_requestId == 0) {
     failCheck(QStringLiteral("the update request was rejected by network policy"));
+  }
+}
+
+void VersionChecker::requestCompatibleReleaseList()
+{
+  deskflow::gui::UpdateNetworkOptions options;
+  options.maximumBytes = 2LL * 1024 * 1024;
+  options.timeoutMs = 30'000;
+  options.maximumTotalMs = 30'000;
+  options.kind = deskflow::gui::UpdateRequestKind::Metadata;
+  const auto generation = ++m_generation;
+  const auto url = QUrl(kUrlUpdateReleaseList.arg(m_releaseListPage));
+  m_requestId = m_network->get(
+      url, options,
+      [this, generation](const auto &result) {
+        if (deskflow::gui::isCurrentUpdateGeneration(m_generation, generation)) {
+          handleCompatibleReleaseListResponse(result);
+        }
+      }
+  );
+  if (m_requestId == 0) {
+    failCheck(QStringLiteral("the compatible update discovery request was rejected by network policy"));
   }
 }
 
@@ -402,6 +430,76 @@ void VersionChecker::handleLatestResponse(const deskflow::gui::UpdateNetworkResu
   processReleaseJson(result.data, result.etag);
 }
 
+void VersionChecker::handleCompatibleReleaseListResponse(
+    const deskflow::gui::UpdateNetworkResult &result
+)
+{
+  m_requestId = 0;
+  if (result.status == deskflow::gui::UpdateNetworkStatus::Cancelled) {
+    finishCheck();
+    return;
+  }
+  if (handleRetryableFailure(
+          result, deskflow::gui::UpdateRequestKind::Metadata, m_releaseListAttempt
+      )) {
+    scheduleReleaseListRetry();
+    return;
+  }
+  if (result.status == deskflow::gui::UpdateNetworkStatus::RateLimited) {
+    saveRateLimitState(result.retryAfterSeconds);
+    deferRateLimitedCheck();
+    return;
+  }
+  if (result.status != deskflow::gui::UpdateNetworkStatus::Success) {
+    failCheck(
+        result.error.isEmpty()
+            ? QStringLiteral("the compatible update discovery failed")
+            : result.error
+    );
+    return;
+  }
+
+  if (!refreshEnvironment()) {
+    return;
+  }
+  const auto parsed = deskflow::gui::parseCompatibleGitHubReleaseList(
+      result.data, m_environment.platform
+  );
+  if (!parsed.error.isEmpty()) {
+    failCheck(parsed.error);
+    return;
+  }
+  if (parsed.release) {
+    processReleaseJson(
+        sanitizedReleaseSnapshot(*parsed.release), m_latestReleaseEtag
+    );
+    return;
+  }
+  if (parsed.moreAvailable) {
+    if (m_releaseListPage >= kMaximumUpdateReleaseListPages) {
+      failCheck(
+          QStringLiteral(
+              "no compatible release was found within the bounded release search"
+          )
+      );
+      return;
+    }
+    ++m_releaseListPage;
+    m_releaseListAttempt = 0;
+    requestCompatibleReleaseList();
+    return;
+  }
+
+  setStatus(
+      {UpdateStatusSnapshot::Phase::UpToDate,
+       {},
+       m_release ? m_release->pageUrl : QUrl(),
+       {},
+       false}
+  );
+  finishCheck();
+}
+
 void VersionChecker::handleChecksumsResponse(
     const deskflow::gui::UpdateNetworkResult &result,
     const deskflow::gui::UpdatePlan &requestedPlan
@@ -493,6 +591,20 @@ void VersionChecker::processReleaseJson(
     return;
   }
 
+  m_release = *parsed.release;
+  if (!refreshEnvironment()) {
+    return;
+  }
+  if (!deskflow::gui::isUpdateVersionCompatibleWithPlatform(
+          m_release->version, m_environment.platform
+      )) {
+    m_latestReleaseEtag = etag;
+    m_releaseListAttempt = 0;
+    m_releaseListPage = 1;
+    requestCompatibleReleaseList();
+    return;
+  }
+
   if (persistCache) {
     const auto now = QDateTime::currentDateTimeUtc();
     m_cachedState = deskflow::gui::UpdateCacheState{
@@ -510,7 +622,6 @@ void VersionChecker::processReleaseJson(
     }
   }
 
-  m_release = *parsed.release;
   if (!refreshAutomaticPlan()) {
     return;
   }
@@ -553,6 +664,13 @@ bool VersionChecker::refreshAutomaticPlan()
         {UpdateStatusSnapshot::Phase::UpToDate, {}, m_release->pageUrl, {}, false}
     );
     finishCheck();
+    return false;
+  }
+
+  if (!deskflow::gui::isUpdateVersionCompatibleWithPlatform(
+          m_release->version, m_environment.platform
+      )) {
+    failCheck(QStringLiteral("the selected update release is for another platform"));
     return false;
   }
 
@@ -633,6 +751,17 @@ void VersionChecker::scheduleMetadataRetry()
   QTimer::singleShot(m_retryDelayMs, this, [this, generation] {
     if (deskflow::gui::isCurrentUpdateGeneration(m_generation, generation)) {
       requestLatest();
+    }
+  });
+}
+
+void VersionChecker::scheduleReleaseListRetry()
+{
+  ++m_releaseListAttempt;
+  const auto generation = ++m_generation;
+  QTimer::singleShot(m_retryDelayMs, this, [this, generation] {
+    if (deskflow::gui::isCurrentUpdateGeneration(m_generation, generation)) {
+      requestCompatibleReleaseList();
     }
   });
 }
@@ -721,6 +850,9 @@ void VersionChecker::finishCheck()
   m_plan.reset();
   m_sums.reset();
   m_release.reset();
+  m_latestReleaseEtag.clear();
+  m_releaseListAttempt = 0;
+  m_releaseListPage = 1;
 }
 
 void VersionChecker::failCheck(const QString &error)

@@ -12,14 +12,21 @@ Welcome to the Deskflow Help!
 
 ## Updates
 
-Direct macOS installations check the latest stable release of the `subeom/deskflow` fork. Deskflow downloads,
-verifies, and stages the exact CPU-architecture DMG, then waits for the `Install and restart` confirmation.
-It does not install an update in the background.
+This fork reserves even patch numbers for macOS and odd patch numbers for Windows. Direct macOS installations
+therefore consider only even releases, and Windows considers only odd releases. Linux keeps its existing
+manual-update behavior without applying that parity rule.
 
-Homebrew and other package-managed macOS installations remain manual. Windows x64/ARM64 and Linux also show
-the exact stable release page but do not execute MSI or package files. Open the
-[fork stable releases](https://github.com/subeom/deskflow/releases/latest) and use the package manager that owns
-the installation.
+Deskflow checks the latest stable release of the `subeom/deskflow` fork. If that release belongs to the other
+platform, it searches the bounded, pinned release list until it finds the newest compatible stable release.
+An exhausted search proves there is no newer compatible release; an incomplete or invalid search reports an
+error instead of silently treating the platform as current.
+
+For an eligible direct macOS installation, Deskflow downloads, verifies, and stages the exact CPU-architecture
+DMG, then waits for the `Install and restart` confirmation. It does not install an update in the background.
+Homebrew and other package-managed macOS installations remain manual. Windows x64/ARM64 and Linux show the
+exact compatible stable release page but do not execute MSI or package files. Open the
+[fork stable releases](https://github.com/subeom/deskflow/releases) and use the package manager that owns the
+installation.
 
 Automatic staging accepts only manually published fork DMGs that carry the exact `SHA256SUMS.txt` and the pinned
 self-signed Deskflow certificate. Upstream/standard CI artifacts keep their `sums.txt` and notarized signing

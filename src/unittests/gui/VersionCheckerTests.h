@@ -13,6 +13,11 @@ class VersionCheckerTests : public QObject
   Q_OBJECT
 private Q_SLOTS:
   void checkLatest_deduplicatesInFlightAndUsesPinnedEndpoint();
+  void checkLatest_fallsBackToCompatibleReleasePage();
+  void checkLatest_followsCompatibleReleasePagination();
+  void checkLatest_boundedReleaseSearchFailsClosed();
+  void checkLatest_otherParityLatestLeavesMacUpToDate();
+  void checkLatest_evenLatestSelectsWindowsOddRelease();
   void checkLatest_upToDateUsesOnlyBoundedCachedSnapshotOn304();
   void checkLatest_futureRateLimitUsesValidSnapshotWithoutRequest();
   void checkLatest_rateLimitUsesValidSnapshotWithoutError();

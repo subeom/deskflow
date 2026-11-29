@@ -17,6 +17,8 @@ private Q_SLOTS:
   void latestStableRelease_rejectsDuplicateUnsafeOrMismatchedAssets();
   void latestStableRelease_rejectsMissingOrInvalidDigest();
   void version_normalizationAcceptsOnlyStableShapes();
+  void platformParity_acceptsMacEvenWindowsOddAndLinuxUnchanged();
+  void compatibleReleaseList_selectsPlatformReleaseAndHandlesBounds();
   void updatePlan_selectsExactArchitectureAndNeverFallbacks();
   void updatePlan_keepsWindowsLinuxAndPackageManagedMacManual();
   void updatePlan_serviceUnknownAndUnverifiedCICandidatesStayManual();
