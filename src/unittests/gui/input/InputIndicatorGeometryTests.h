@@ -103,6 +103,7 @@ private Q_SLOTS:
   void catStartleGlowIsSingleColoredAndBehindBody();
   void catStartleFurAndGlowStayInsideRotatingCanvas();
   void catPanelLifecycleKeepsSingleTransparentBacking();
+  void companionPanelShowOverFullScreenControlsCollectionBehavior();
   void catPanelIdleGrowthResizesAndClearsSameBacking();
   void catPanelIdleGrowthResetKeepsAnchorEveryFrame();
   void catPanelIdleGrowthLiveMaximumRescalesWithoutTeleport();

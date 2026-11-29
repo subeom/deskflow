@@ -2924,6 +2924,10 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>유휴 시 최대 확대 배율</translation>
     </message>
     <message>
+        <source>Show over full screen</source>
+        <translation>전체 화면 위에 표시</translation>
+    </message>
+    <message>
         <source>Badge color</source>
         <translation>배지 색상</translation>
     </message>

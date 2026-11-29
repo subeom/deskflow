@@ -1059,6 +1059,11 @@ SettingsPage *SettingsPages::buildKeyboard()
       }
   );
   indicatorIdleGrowthMax->setObjectName(QStringLiteral("sbInputIndicatorIdleGrowthMaxScale"));
+  auto *indicatorShowOverFullScreen = addSwitch(
+      page, m_binder, inputIndicator, Settings::Gui::InputIndicatorShowOverFullScreen,
+      tx(QT_TRANSLATE_NOOP("SettingsPages", "Show over full screen"))
+  );
+  indicatorShowOverFullScreen->setObjectName(QStringLiteral("cbInputIndicatorShowOverFullScreen"));
   auto *indicatorPosition = addChoice(
       page, m_binder, inputIndicator, Settings::Gui::InputIndicatorPosition,
       tx(QT_TRANSLATE_NOOP("SettingsPages", "Position from cursor")),
@@ -1103,12 +1108,13 @@ SettingsPage *SettingsPages::buildKeyboard()
     );
   });
   inputIndicator->addNote(indicatorNote);
-  m_binder->onRefresh([indicatorEnabled, indicatorCompanion, indicatorSpeed, indicatorIdleGrowthMax, indicatorPosition,
-                       indicatorOpacity, indicatorTone] {
+  m_binder->onRefresh([indicatorEnabled, indicatorCompanion, indicatorSpeed, indicatorIdleGrowthMax,
+                       indicatorShowOverFullScreen, indicatorPosition, indicatorOpacity, indicatorTone] {
     const bool enabled = Settings::isWritable() && indicatorEnabled->isChecked();
     indicatorCompanion->setEnabled(enabled);
     indicatorSpeed->setEnabled(enabled);
     indicatorIdleGrowthMax->setEnabled(enabled);
+    indicatorShowOverFullScreen->setEnabled(enabled);
     indicatorPosition->setEnabled(enabled);
     indicatorOpacity->setEnabled(enabled);
     indicatorTone->setEnabled(enabled);

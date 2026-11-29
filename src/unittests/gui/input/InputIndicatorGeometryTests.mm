@@ -10414,6 +10414,70 @@ void InputIndicatorGeometryTests::catPanelLifecycleKeepsSingleTransparentBacking
   QCOMPARE(catPanelCount(), 0);
 }
 
+void InputIndicatorGeometryTests::companionPanelShowOverFullScreenControlsCollectionBehavior()
+{
+  using Source = deskflow::input::InputIndicatorSource;
+  const auto fixedCursor = fixedPanelTestPointer();
+  const NSWindowCollectionBehavior enabledBehavior = NSWindowCollectionBehaviorTransient |
+                                                     NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                                     NSWindowCollectionBehaviorFullScreenAuxiliary;
+  const NSWindowCollectionBehavior disabledBehavior = NSWindowCollectionBehaviorTransient;
+  const InputIndicatorCompanion companions[] = {
+      InputIndicatorCompanion::Cat,
+      InputIndicatorCompanion::Dog,
+      InputIndicatorCompanion::Turtle,
+  };
+  for (const auto companion : companions) {
+    InputIndicatorTarget target{
+        .point =
+            {
+                .x = fixedCursor.x,
+                .y = fixedCursor.y,
+            },
+        .kind = InputIndicatorTargetKind::Pointer,
+    };
+    MacInputIndicatorPanel panel({}, [&target] { return target; });
+    MacInputIndicatorPanelOptions options{
+        .source = Source::LatinABC,
+        .companion = companion,
+        .showOverFullScreen = true,
+    };
+    QVERIFY(panel.show(options));
+    NSView *view = catPanelView();
+    QVERIFY(view);
+    NSWindow *window = view.window;
+    QVERIFY(window);
+    QCOMPARE(window.collectionBehavior, enabledBehavior);
+    QCOMPARE(catPanelCount(), 1);
+
+    panel.setShowOverFullScreen(false);
+    QCOMPARE(window.collectionBehavior, disabledBehavior);
+    QCOMPARE(catPanelView(), view);
+    QCOMPARE(view.window, window);
+    QCOMPARE(catPanelCount(), 1);
+
+    options.source = Source::Korean2Set;
+    options.showOverFullScreen = false;
+    QVERIFY(panel.show(options));
+    QCOMPARE(window.collectionBehavior, disabledBehavior);
+    [[[NSWorkspace sharedWorkspace] notificationCenter] postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification
+                                                                      object:nil];
+    QTest::qWait(25);
+    QVERIFY(panel.move(options.position).visible);
+    QCOMPARE(window.collectionBehavior, disabledBehavior);
+    QCOMPARE(catPanelView(), view);
+    QCOMPARE(view.window, window);
+    QCOMPARE(catPanelCount(), 1);
+
+    panel.setShowOverFullScreen(true);
+    QCOMPARE(window.collectionBehavior, enabledBehavior);
+    QCOMPARE(catPanelView(), view);
+    QCOMPARE(view.window, window);
+    QCOMPARE(catPanelCount(), 1);
+    panel.hide();
+  }
+}
+
 void InputIndicatorGeometryTests::catPanelIdleGrowthResizesAndClearsSameBacking()
 {
   using Source = deskflow::input::InputIndicatorSource;

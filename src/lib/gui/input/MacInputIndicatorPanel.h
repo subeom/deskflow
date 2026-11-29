@@ -675,6 +675,7 @@ struct MacInputIndicatorPanelOptions
   int opacityPercent = macInputIndicatorPanelStyle().opacityPercent;
   int followSpeedPercent = 100;
   double idleGrowthMaxScale = kInputIndicatorIdleGrowthMaximumScale;
+  bool showOverFullScreen = true;
   InputIndicatorTone tone = InputIndicatorTone::Automatic;
 };
 
@@ -725,6 +726,7 @@ public:
   );
   void setFollowSpeedPercent(int percent);
   void setIdleGrowthMaxScale(double maximumScale);
+  void setShowOverFullScreen(bool enabled);
   void hide();
 
 private:

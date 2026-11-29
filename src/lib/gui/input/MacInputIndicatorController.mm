@@ -122,6 +122,13 @@ MacInputIndicatorController::MacInputIndicatorController(
                                            m_panel->setIdleGrowthMaxScale(maximumScale);
                                          }
                                        };
+  m_panelSetShowOverFullScreen = dependencies.panelSetShowOverFullScreen
+                                     ? std::move(dependencies.panelSetShowOverFullScreen)
+                                     : [this](bool enabled) {
+                                         if (m_panel) {
+                                           m_panel->setShowOverFullScreen(enabled);
+                                         }
+                                       };
   m_panelHide =
       dependencies.panelHide
           ? std::move(dependencies.panelHide)
@@ -208,6 +215,16 @@ void MacInputIndicatorController::settingsChanged(const QString &key)
     }
     return;
   }
+  if (key == Settings::Gui::InputIndicatorShowOverFullScreen) {
+    m_showOverFullScreen = Settings::value(key).toBool();
+    if (m_panelSetShowOverFullScreen) {
+      m_panelSetShowOverFullScreen(m_showOverFullScreen);
+    }
+    if (m_panelConfigured) {
+      movePointerBadge();
+    }
+    return;
+  }
   if (key == Settings::Gui::InputIndicatorEnabled ||
       key == Settings::Gui::InputIndicatorCompanion ||
       key == Settings::Gui::InputIndicatorOpacityPercent ||
@@ -244,6 +261,7 @@ void MacInputIndicatorController::applySettings()
   );
   m_idleGrowthMaxScale =
       inputIndicatorIdleGrowthMaxScale(Settings::value(Settings::Gui::InputIndicatorIdleGrowthMaxScale));
+  m_showOverFullScreen = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool();
   setEffectiveEnabled(m_wantedEnabled);
   if (m_effectiveEnabled) {
     refreshVisibility(true);
@@ -355,6 +373,7 @@ void MacInputIndicatorController::refreshVisibility(bool reconfigure)
         .opacityPercent = m_opacityPercent,
         .followSpeedPercent = m_followSpeedPercent,
         .idleGrowthMaxScale = m_idleGrowthMaxScale,
+        .showOverFullScreen = m_showOverFullScreen,
         .tone = m_tone,
     });
     m_panelConfigured = true;

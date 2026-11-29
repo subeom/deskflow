@@ -136,6 +136,7 @@ public:
     inline static const auto InputIndicatorOpacityPercent = QStringLiteral("gui/inputIndicatorOpacityPercent");
     inline static const auto InputIndicatorSpeedPercent = QStringLiteral("gui/inputIndicatorSpeedPercent");
     inline static const auto InputIndicatorIdleGrowthMaxScale = QStringLiteral("gui/inputIndicatorIdleGrowthMaxScale");
+    inline static const auto InputIndicatorShowOverFullScreen = QStringLiteral("gui/inputIndicatorShowOverFullScreen");
     inline static const auto InputIndicatorTone = QStringLiteral("gui/inputIndicatorTone");
   };
   struct Log
@@ -427,6 +428,7 @@ private:
     , Gui::InputIndicatorOpacityPercent
     , Gui::InputIndicatorSpeedPercent
     , Gui::InputIndicatorIdleGrowthMaxScale
+    , Gui::InputIndicatorShowOverFullScreen
     , Gui::InputIndicatorTone
     , Network::MacAwdlOff
     , Security::Certificate
@@ -506,6 +508,7 @@ private:
     , Gui::CloseReminder
     , Gui::LogExpanded
     , Gui::SymbolicTrayIcon
+    , Gui::InputIndicatorShowOverFullScreen
     , Security::TlsEnabled
     , Security::CheckPeers
     , Server::EnableClipboard

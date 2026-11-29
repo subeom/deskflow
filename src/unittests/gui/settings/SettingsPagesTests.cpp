@@ -168,6 +168,7 @@ void forgetAll()
   Settings::setValue(Settings::Gui::InputIndicatorOpacityPercent);
   Settings::setValue(Settings::Gui::InputIndicatorSpeedPercent);
   Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen);
   Settings::setValue(Settings::Gui::InputIndicatorTone);
   Settings::setValue(Settings::Core::CoreMode);
 }
@@ -318,6 +319,7 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
   auto *opacity = must<QSpinBox>(pages, "sbInputIndicatorOpacity");
   auto *speed = must<QSpinBox>(pages, "sbInputIndicatorSpeed");
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
+  auto *showOverFullScreen = must<ToggleSwitch>(pages, "cbInputIndicatorShowOverFullScreen");
   auto *tone = must<QComboBox>(pages, "comboInputIndicatorTone");
   auto *note = must<InlineHint>(pages, "hintInputIndicatorSafety");
 
@@ -352,6 +354,7 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
   QCOMPARE(idleGrowth->singleStep(), 0.1);
   QCOMPARE(idleGrowth->suffix(), QStringLiteral("x"));
   QCOMPARE(idleGrowth->value(), 5.0);
+  QVERIFY(showOverFullScreen->isChecked());
   QCOMPARE(tone->currentData().toString(), QStringLiteral("automatic"));
   QVERIFY(!find<QSpinBox>(pages, "sbInputIndicatorDwell"));
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorDwellMs).toInt(), 1500);
@@ -360,6 +363,7 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
   QVERIFY(!opacity->isEnabled());
   QVERIFY(!speed->isEnabled());
   QVERIFY(!idleGrowth->isEnabled());
+  QVERIFY(!showOverFullScreen->isEnabled());
   QVERIFY(!tone->isEnabled());
   QVERIFY(note->text().contains(QStringLiteral("input-source")));
   QVERIFY(note->text().contains(QStringLiteral("mouse pointer")));
@@ -371,7 +375,8 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
        {Settings::Gui::InputIndicatorEnabled, Settings::Gui::InputIndicatorPosition,
         Settings::Gui::InputIndicatorCompanion, Settings::Gui::InputIndicatorDwellMs,
         Settings::Gui::InputIndicatorOpacityPercent, Settings::Gui::InputIndicatorSpeedPercent,
-        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorTone}) {
+        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorShowOverFullScreen,
+        Settings::Gui::InputIndicatorTone}) {
     QCOMPARE(effectOf(key), std::optional<Effect>(Effect::Live));
   }
 
@@ -381,6 +386,7 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
   QVERIFY(opacity->isEnabled());
   QVERIFY(speed->isEnabled());
   QVERIFY(idleGrowth->isEnabled());
+  QVERIFY(showOverFullScreen->isEnabled());
   QVERIFY(tone->isEnabled());
 
   choose(companion, QStringLiteral("dog"));
@@ -400,12 +406,14 @@ void SettingsPagesTests::pages_inputIndicatorDefaultsAndDependencies()
   opacity->setValue(90);
   speed->setValue(150);
   idleGrowth->setValue(1.5);
+  showOverFullScreen->setChecked(false);
   choose(tone, QStringLiteral("dark"));
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorPosition).toString(), QStringLiteral("cursorTopLeft"));
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorCompanion).toString(), QStringLiteral("cat"));
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorOpacityPercent).toInt(), 90);
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorSpeedPercent).toInt(), 150);
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorIdleGrowthMaxScale).toDouble(), 1.5);
+  QCOMPARE(Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool(), false);
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorTone).toString(), QStringLiteral("dark"));
 #endif
 }

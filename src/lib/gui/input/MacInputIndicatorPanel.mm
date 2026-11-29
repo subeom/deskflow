@@ -968,6 +968,15 @@ namespace deskflow::gui::input {
 
 namespace {
 
+NSWindowCollectionBehavior macInputIndicatorCollectionBehavior(bool showOverFullScreen)
+{
+  NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorTransient;
+  if (showOverFullScreen) {
+    behavior = behavior | NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+  }
+  return behavior;
+}
+
 std::vector<InputIndicatorRect> screenRects()
 {
   std::vector<InputIndicatorRect> result;
@@ -1055,9 +1064,7 @@ struct MacInputIndicatorPanel::Impl
     [panel setMovable:NO];
     [panel setBecomesKeyOnlyIfNeeded:NO];
     [panel setLevel:NSStatusWindowLevel + 1];
-    [panel setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
-                                 NSWindowCollectionBehaviorFullScreenAuxiliary |
-                                 NSWindowCollectionBehaviorTransient];
+    [panel setCollectionBehavior:macInputIndicatorCollectionBehavior(true)];
     [panel setAnimationBehavior:NSWindowAnimationBehaviorNone];
     [panel setSharingType:NSWindowSharingNone];
 
@@ -1237,6 +1244,7 @@ bool MacInputIndicatorPanel::show(
       ) /
       100.0;
   m_impl->idleGrowthMaxScale = inputIndicatorIdleGrowthMaximumScale(options.idleGrowthMaxScale);
+  [m_impl->panel setCollectionBehavior:macInputIndicatorCollectionBehavior(options.showOverFullScreen)];
 
   const auto style = macInputIndicatorPanelStyle(options.companion, m_impl->idleGrowthState.scale);
   [m_impl->panel setContentSize:NSMakeSize(
@@ -1294,6 +1302,11 @@ void MacInputIndicatorPanel::setIdleGrowthMaxScale(double maximumScale)
   if (m_impl->presentationInvalidated) {
     m_impl->presentationInvalidated();
   }
+}
+
+void MacInputIndicatorPanel::setShowOverFullScreen(bool enabled)
+{
+  [m_impl->panel setCollectionBehavior:macInputIndicatorCollectionBehavior(enabled)];
 }
 
 MacInputIndicatorPanelMoveResult

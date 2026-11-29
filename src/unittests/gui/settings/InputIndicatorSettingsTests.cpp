@@ -50,6 +50,7 @@ void clearIndicatorSettings()
   Settings::setValue(Settings::Gui::InputIndicatorOpacityPercent);
   Settings::setValue(Settings::Gui::InputIndicatorSpeedPercent);
   Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen);
   Settings::setValue(Settings::Gui::InputIndicatorTone);
 }
 
@@ -78,6 +79,7 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
   auto *opacity = must<QSpinBox>(pages, "sbInputIndicatorOpacity");
   auto *speed = must<QSpinBox>(pages, "sbInputIndicatorSpeed");
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
+  auto *showOverFullScreen = must<ToggleSwitch>(pages, "cbInputIndicatorShowOverFullScreen");
   auto *tone = must<QComboBox>(pages, "comboInputIndicatorTone");
   auto *note = must<InlineHint>(pages, "hintInputIndicatorSafety");
 
@@ -114,6 +116,9 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
   QCOMPARE(idleGrowth->decimals(), 1);
   QCOMPARE(idleGrowth->value(), 5.0);
   QCOMPARE(idleGrowth->suffix(), QStringLiteral("x"));
+  QVERIFY(showOverFullScreen->isChecked());
+  QCOMPARE(Settings::defaultValue(Settings::Gui::InputIndicatorShowOverFullScreen).toBool(), true);
+  QVERIFY(Settings::validKeys().contains(Settings::Gui::InputIndicatorShowOverFullScreen));
   QCOMPARE(tone->currentData().toString(), QStringLiteral("automatic"));
   QVERIFY(!find<QSpinBox>(pages, "sbInputIndicatorDwell"));
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorDwellMs).toInt(), 1500);
@@ -138,7 +143,8 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
        {Settings::Gui::InputIndicatorEnabled, Settings::Gui::InputIndicatorPosition,
         Settings::Gui::InputIndicatorCompanion, Settings::Gui::InputIndicatorDwellMs,
         Settings::Gui::InputIndicatorOpacityPercent, Settings::Gui::InputIndicatorSpeedPercent,
-        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorTone}) {
+        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorShowOverFullScreen,
+        Settings::Gui::InputIndicatorTone}) {
     QCOMPARE(effectOf(key), std::optional<Effect>(Effect::Live));
   }
 }
@@ -154,6 +160,7 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   auto *opacity = must<QSpinBox>(pages, "sbInputIndicatorOpacity");
   auto *speed = must<QSpinBox>(pages, "sbInputIndicatorSpeed");
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
+  auto *showOverFullScreen = must<ToggleSwitch>(pages, "cbInputIndicatorShowOverFullScreen");
   auto *tone = must<QComboBox>(pages, "comboInputIndicatorTone");
 
   QVERIFY(companion);
@@ -162,6 +169,7 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QVERIFY(!opacity->isEnabled());
   QVERIFY(!speed->isEnabled());
   QVERIFY(!idleGrowth->isEnabled());
+  QVERIFY(!showOverFullScreen->isEnabled());
   QVERIFY(!tone->isEnabled());
 
   enabled->setChecked(true);
@@ -171,6 +179,7 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QVERIFY(opacity->isEnabled());
   QVERIFY(speed->isEnabled());
   QVERIFY(idleGrowth->isEnabled());
+  QVERIFY(showOverFullScreen->isEnabled());
   QVERIFY(tone->isEnabled());
 
   const auto followApproach =
@@ -223,6 +232,8 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QCOMPARE(idleGrowth->value(), 1.0);
   idleGrowth->setValue(9.9);
   QCOMPARE(idleGrowth->value(), 5.0);
+  showOverFullScreen->setChecked(false);
+  QCOMPARE(Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool(), false);
 }
 
 void InputIndicatorSettingsTests::invalidStoredSpeedUsesSafeBounds()

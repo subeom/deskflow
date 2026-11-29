@@ -156,6 +156,7 @@ struct PersistentControllerHarness
   int pointerMonitorStops = 0;
   std::vector<int> speedUpdates;
   std::vector<double> idleGrowthMaxUpdates;
+  std::vector<bool> showOverFullScreenUpdates;
   std::vector<InputIndicatorPosition> movePositions;
   std::function<void()> pointerMoved;
 
@@ -189,6 +190,7 @@ struct PersistentControllerHarness
           speedUpdates.push_back(percent);
         };
     result.panelSetIdleGrowthMaxScale = [this](double maximumScale) { idleGrowthMaxUpdates.push_back(maximumScale); };
+    result.panelSetShowOverFullScreen = [this](bool enabled) { showOverFullScreenUpdates.push_back(enabled); };
     result.pointerMonitorStart =
         [this](std::function<void()> changed) {
           ++pointerMonitorStarts;
@@ -802,6 +804,36 @@ void InputIndicatorPolicyTests::persistentIdleGrowthMaximumUpdatesWithoutReconfi
     Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale, invalid.first);
     QCOMPARE(harness.idleGrowthMaxUpdates.back(), invalid.second);
   }
+}
+
+void InputIndicatorPolicyTests::persistentShowOverFullScreenUpdatesWithoutReconfigure()
+{
+  const auto original = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto restore =
+      qScopeGuard([&original] { Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, original); });
+
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, true);
+  PersistentControllerHarness harness;
+  MacInputIndicatorController controller(nullptr, harness.dependencies());
+  MacInputIndicatorControllerTestAccess::arm(controller);
+  QCOMPARE(harness.presentations.size(), size_t{1});
+  QVERIFY(harness.presentations.back().showOverFullScreen);
+
+  const auto presentations = harness.presentations.size();
+  const auto hides = harness.hides;
+  const auto moves = harness.moves;
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, false);
+  QCOMPARE(harness.showOverFullScreenUpdates.size(), size_t{1});
+  QVERIFY(!harness.showOverFullScreenUpdates.back());
+  QCOMPARE(harness.presentations.size(), presentations);
+  QCOMPARE(harness.hides, hides);
+  QCOMPARE(harness.moves, moves + 1);
+
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen);
+  PersistentControllerHarness defaultHarness;
+  MacInputIndicatorController defaultController(nullptr, defaultHarness.dependencies());
+  MacInputIndicatorControllerTestAccess::arm(defaultController);
+  QVERIFY(defaultHarness.presentations.back().showOverFullScreen);
 }
 
 void InputIndicatorPolicyTests::persistentPositionModeUpdatesWithoutPanelReconfigure()

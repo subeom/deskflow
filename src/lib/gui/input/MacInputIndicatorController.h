@@ -40,6 +40,7 @@ public:
     )> panelMove;
     std::function<void(int)> panelSetFollowSpeed;
     std::function<void(double)> panelSetIdleGrowthMaxScale;
+    std::function<void(bool)> panelSetShowOverFullScreen;
     std::function<void()> panelHide;
     std::function<MacInputPointerMonitorHandle(
         std::function<void()>
@@ -94,6 +95,7 @@ private:
   int m_opacityPercent = macInputIndicatorPanelStyle().opacityPercent;
   int m_followSpeedPercent = 100;
   double m_idleGrowthMaxScale = kInputIndicatorIdleGrowthMaximumScale;
+  bool m_showOverFullScreen = true;
   InputIndicatorTone m_tone = InputIndicatorTone::Automatic;
   deskflow::platform::OSXInputSourceSnapshot m_sourceSnapshot;
   std::unique_ptr<deskflow::platform::OSXInputSourceMonitor> m_sourceMonitor;
@@ -111,6 +113,7 @@ private:
   )> m_panelMove;
   std::function<void(int)> m_panelSetFollowSpeed;
   std::function<void(double)> m_panelSetIdleGrowthMaxScale;
+  std::function<void(bool)> m_panelSetShowOverFullScreen;
   std::function<void()> m_panelHide;
   std::function<MacInputPointerMonitorHandle(
       std::function<void()>
