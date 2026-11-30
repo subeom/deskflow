@@ -141,6 +141,7 @@ MSWindowsComputer::MSWindowsComputer(bool isPrimary, bool useHooks, IEventQueue 
 
   // install the platform event queue
   m_events->adoptBuffer(new MSWindowsEventQueueBuffer(m_events));
+  updateInputIndicatorLocalState();
 }
 
 MSWindowsComputer::~MSWindowsComputer()
@@ -428,6 +429,10 @@ void MSWindowsComputer::updateInputIndicatorLocalState()
       deskflow::platform::isWindowsInputIndicatorLocal(
           m_isEnabled, m_isOnComputer
       );
+  LOG_DEBUG(
+      "input indicator local state: %s (enabled=%s, on-computer=%s)",
+      local ? "local" : "remote", m_isEnabled ? "yes" : "no", m_isOnComputer ? "yes" : "no"
+  );
   deskflow::input::setInputIndicatorLocal(local);
   if (deskflow::input::isInputIndicatorSubscribed()) {
     ipcSendInputIndicatorToClient(

@@ -18,4 +18,7 @@ private Q_SLOTS:
   void rendersCapturableNonTransparentArtwork();
   void languageGlyphScalesWithCompanion();
   void languageGlyphScalesWithIdleGrowth();
+  void monitorCrossingKeepsSingleOverlay();
+  void monitorPositionsRetainSingleOverlay();
+  void liveDualMonitorCrossingWhenRequested();
 };

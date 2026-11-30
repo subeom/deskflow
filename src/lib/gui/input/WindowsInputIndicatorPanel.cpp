@@ -477,7 +477,8 @@ struct WindowsInputIndicatorPanel::Impl
   explicit Impl(
       std::function<void()> invalidated,
       TargetLocation target,
-      Clock panelClock
+      Clock panelClock,
+      ScreenLocations panelScreenLocations
   )
       : presentationInvalidated(std::move(invalidated)),
         targetLocation(
@@ -491,6 +492,9 @@ struct WindowsInputIndicatorPanel::Impl
                                    Pointer,
                        };
                      }
+        ),
+        screenLocations(
+            panelScreenLocations ? std::move(panelScreenLocations) : [] { return screenRects(); }
         ),
         clock(
             panelClock
@@ -513,6 +517,7 @@ struct WindowsInputIndicatorPanel::Impl
 
   std::function<void()> presentationInvalidated;
   TargetLocation targetLocation;
+  ScreenLocations screenLocations;
   Clock clock;
   InputIndicatorView view;
   InputIndicatorCompanion companion = InputIndicatorCompanion::Cat;
@@ -529,6 +534,8 @@ struct WindowsInputIndicatorPanel::Impl
   InputIndicatorPoint previousTarget;
   InputIndicatorPoint previousCursor;
   bool previousCursorInitialized = false;
+  std::optional<std::size_t> activeScreenIndex;
+  std::optional<QRect> lastGeometry;
   InputIndicatorPoint motion;
   InputIndicatorCompanionPursuitState pursuitState;
   double followSpeedMultiplier = 1;
@@ -555,7 +562,20 @@ struct WindowsInputIndicatorPanel::Impl
 WindowsInputIndicatorPanel::WindowsInputIndicatorPanel(
     std::function<void()> presentationInvalidated, TargetLocation targetLocation, Clock clock
 )
-    : m_impl(std::make_unique<Impl>(std::move(presentationInvalidated), std::move(targetLocation), std::move(clock)))
+    : WindowsInputIndicatorPanel(
+          std::move(presentationInvalidated), std::move(targetLocation), std::move(clock), {}
+      )
+{
+}
+
+WindowsInputIndicatorPanel::WindowsInputIndicatorPanel(
+    std::function<void()> presentationInvalidated, TargetLocation targetLocation, Clock clock,
+    ScreenLocations screenLocations
+)
+    : m_impl(std::make_unique<Impl>(
+          std::move(presentationInvalidated), std::move(targetLocation), std::move(clock),
+          std::move(screenLocations)
+      ))
 {
 }
 
@@ -617,9 +637,6 @@ bool WindowsInputIndicatorPanel::show(const InputIndicatorPanelOptions &options)
   m_impl->baseScalePercent = inputIndicatorBaseScalePercent(options.baseScalePercent);
   m_impl->showOverFullScreen = options.showOverFullScreen;
 
-  const auto style = macInputIndicatorPanelStyle(
-      options.companion, m_impl->idleGrowthState.scale, m_impl->baseScalePercent
-  );
   m_impl->view.state = {
       .companion = options.companion,
       .source = options.source,
@@ -639,8 +656,6 @@ bool WindowsInputIndicatorPanel::show(const InputIndicatorPanelOptions &options)
       .bodyHeadingRadians = 0,
       .reactionSource = m_impl->startleState.latestSource,
   };
-  m_impl->view.resize(std::lround(style.canvasWidth), std::lround(style.canvasHeight));
-  m_impl->view.update();
   return move(options.position).visible;
 }
 
@@ -691,6 +706,22 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
       m_impl->companion, m_impl->idleGrowthState.scale, m_impl->baseScalePercent
   );
   const auto targetLocation = m_impl->targetLocation();
+  const auto screens = m_impl->screenLocations();
+  const auto targetScreenIndex =
+      inputIndicatorContainingScreen(targetLocation.point, screens);
+  if (!targetScreenIndex || *targetScreenIndex >= screens.size()) {
+    if (m_impl->view.isVisible() && m_impl->lastGeometry) {
+      m_impl->view.update();
+      return {
+          .visible = true,
+          .animating = true,
+          .frameIntervalMilliseconds = 8,
+      };
+    }
+    return {};
+  }
+  const bool screenChanged =
+      m_impl->activeScreenIndex && *m_impl->activeScreenIndex != *targetScreenIndex;
   const InputIndicatorPoint cursorDelta{
       .x = targetLocation.point.x - m_impl->previousCursor.x,
       .y = targetLocation.point.y - m_impl->previousCursor.y,
@@ -707,10 +738,17 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
           .width = style.width,
           .height = style.height,
       },
-      screenRects(), position, m_impl->cursorDistancePixels, style.screenMargin, approachHeading
+      screens, position, m_impl->cursorDistancePixels, style.screenMargin, approachHeading
   );
   if (!target) {
-    hide();
+    if (m_impl->view.isVisible() && m_impl->lastGeometry) {
+      m_impl->view.update();
+      return {
+          .visible = true,
+          .animating = true,
+          .frameIntervalMilliseconds = 8,
+      };
+    }
     return {};
   }
 
@@ -757,12 +795,19 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
                                                          .width = renderedStyle.width,
                                                          .height = renderedStyle.height,
                                                      },
-                                                     screenRects(), position, m_impl->cursorDistancePixels,
+                                                     screens, position, m_impl->cursorDistancePixels,
                                                      renderedStyle.screenMargin, approachHeading
                                                  )
                                                : target;
   if (!renderedTarget) {
-    hide();
+    if (m_impl->view.isVisible() && m_impl->lastGeometry) {
+      m_impl->view.update();
+      return {
+          .visible = true,
+          .animating = true,
+          .frameIntervalMilliseconds = 8,
+      };
+    }
     return {};
   }
   if (!m_impl->pursuitState.initialized && m_impl->followerInitialized) {
@@ -771,13 +816,20 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
   }
   const bool hadPursuitPosition = m_impl->pursuitState.initialized;
   const auto previousPursuitPosition = m_impl->pursuitState.position;
-  const bool initializePursuit = !m_impl->pursuitState.initialized;
+  const bool initializePursuit = !m_impl->pursuitState.initialized || screenChanged;
   const auto pursuit = inputIndicatorCompanionPursuitAdvance(
       m_impl->pursuitState, {.point = *target, .kind = targetLocation.kind}, pointerSpeed, elapsedMilliseconds,
       initializePursuit, motionReduced, m_impl->followSpeedMultiplier
   );
   if (!pursuit) {
-    hide();
+    if (m_impl->view.isVisible() && m_impl->lastGeometry) {
+      m_impl->view.update();
+      return {
+          .visible = true,
+          .animating = true,
+          .frameIntervalMilliseconds = 8,
+      };
+    }
     return {};
   }
   auto nextPursuitState = pursuit->state;
@@ -791,6 +843,37 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
     nextPursuitState.headingRadians = m_impl->pursuitState.headingRadians;
     nextPursuitState.motionState = InputIndicatorMotionState::Idle;
     nextPursuitState.stoppedMilliseconds = 180;
+  }
+  if (screenChanged) {
+    nextPursuitState.velocity = {};
+    nextPursuitState.motionState = InputIndicatorMotionState::Idle;
+    nextPursuitState.stoppedMilliseconds = 0;
+    m_impl->approachHeadingValid = false;
+  }
+  const auto clampedFollower = inputIndicatorClampFollowerCanvas(
+      nextPursuitState.position,
+      {.width = renderedStyle.canvasWidth, .height = renderedStyle.canvasHeight},
+      {.x = renderedStyle.canvasOffsetX, .y = renderedStyle.canvasOffsetY},
+      screens[*targetScreenIndex], renderedStyle.screenMargin
+  );
+  if (!clampedFollower) {
+    if (m_impl->view.isVisible() && m_impl->lastGeometry) {
+      m_impl->view.update();
+      return {
+          .visible = true,
+          .animating = true,
+          .frameIntervalMilliseconds = 8,
+      };
+    }
+    return {};
+  }
+  if (distance({
+          .x = clampedFollower->x - nextPursuitState.position.x,
+          .y = clampedFollower->y - nextPursuitState.position.y,
+      }) > kSettledDistance) {
+    nextPursuitState.position = *clampedFollower;
+    nextPursuitState.velocity = {};
+    nextPursuitState.motionState = InputIndicatorMotionState::Idle;
   }
   if (!initializePursuit && !motionReduced && position == InputIndicatorPosition::CursorFollowApproach &&
       !pursuit->reached && pursuit->distanceMoved > kSettledDistance && hadPursuitPosition) {
@@ -955,15 +1038,21 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
   m_impl->view.state.idleTailFrame = idleTailFrame;
   m_impl->view.state.startleFrame = startleStep.frame;
   m_impl->view.state.reactionSource = startleStep.state.latestSource;
-  m_impl->view.resize(std::lround(renderedStyle.canvasWidth), std::lround(renderedStyle.canvasHeight));
-  m_impl->view.move(
+  const QRect geometry(
       std::lround(m_impl->follower.x - renderedStyle.canvasOffsetX),
-      std::lround(-(m_impl->follower.y + renderedStyle.canvasHeight - renderedStyle.canvasOffsetY))
+      std::lround(-(m_impl->follower.y + renderedStyle.canvasHeight - renderedStyle.canvasOffsetY)),
+      std::lround(renderedStyle.canvasWidth),
+      std::lround(renderedStyle.canvasHeight)
   );
+  if (m_impl->view.geometry() != geometry) {
+    m_impl->view.setGeometry(geometry);
+  }
+  m_impl->lastGeometry = geometry;
   if (!m_impl->view.isVisible()) {
     m_impl->view.show();
+    m_impl->view.raise();
   }
-  m_impl->view.raise();
+  m_impl->activeScreenIndex = targetScreenIndex;
   m_impl->view.update();
   if (!m_impl->view.isVisible()) {
     hide();
@@ -983,6 +1072,8 @@ InputIndicatorPanelMoveResult WindowsInputIndicatorPanel::move(InputIndicatorPos
 void WindowsInputIndicatorPanel::hide()
 {
   m_impl->view.hide();
+  m_impl->activeScreenIndex.reset();
+  m_impl->lastGeometry.reset();
   m_impl->idleTailMotionState.running = false;
   m_impl->idleTailPaused = false;
   m_impl->catLeanHeadingRadians = m_impl->facesRight ? 0.0 : M_PI;

@@ -55,6 +55,7 @@ void CoreIpcServerSecurityTests::cleanupTestCase()
 void CoreIpcServerSecurityTests::cleanup()
 {
   setInputIndicatorSubscribed(false);
+  setInputIndicatorLocal(false);
   QTest::qWait(10);
 }
 
@@ -142,6 +143,22 @@ void CoreIpcServerSecurityTests::exactCapabilityAuthorizesAndDisconnectRemovesIt
   QVERIFY(isInputIndicatorSubscribed());
   client->disconnectFromServer();
   QTRY_VERIFY(!isInputIndicatorSubscribed());
+}
+
+void CoreIpcServerSecurityTests::subscriptionReplaysCurrentLocalState()
+{
+  auto client = connectClient();
+  const auto subscribe = QByteArray("inputIndicatorSubscription=") +
+                         encodeInputIndicatorSubscription(true, m_capability).toLatin1() +
+                         QByteArray("\n");
+
+  setInputIndicatorLocal(true);
+  const auto local = send(client, subscribe);
+  QVERIFY(local.contains("ok\ninputIndicatorLocal=1\n"));
+
+  setInputIndicatorLocal(false);
+  const auto remote = send(client, subscribe);
+  QVERIFY(remote.contains("ok\ninputIndicatorLocal=0\n"));
 }
 
 void CoreIpcServerSecurityTests::malformedRawSubscriptionNeverAuthorizes()

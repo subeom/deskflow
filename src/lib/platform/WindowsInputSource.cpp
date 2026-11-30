@@ -157,7 +157,7 @@ WindowsInputSourceSnapshot copyCurrentWindowsInputSource(std::uint32_t ownApplic
 
 bool isWindowsInputIndicatorLocal(bool enabled, bool onComputer)
 {
-  return enabled && onComputer;
+  return !enabled || onComputer;
 }
 
 } // namespace deskflow::platform

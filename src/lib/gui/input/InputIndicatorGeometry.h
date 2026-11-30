@@ -9,6 +9,7 @@
 #include "deskflow/ipc/InputIndicatorIpc.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -288,7 +289,13 @@ std::optional<InputIndicatorPoint> positionInputIndicator(
     std::optional<double> approachHeadingRadians =
         std::nullopt
 );
-
+std::optional<std::size_t> inputIndicatorContainingScreen(
+    InputIndicatorPoint point, const std::vector<InputIndicatorRect> &screens
+);
+std::optional<InputIndicatorPoint> inputIndicatorClampFollowerCanvas(
+    InputIndicatorPoint follower, InputIndicatorSize canvas, InputIndicatorPoint canvasOffset,
+    const InputIndicatorRect &screen, double margin
+);
 std::optional<InputIndicatorPoint> followInputIndicator(
     InputIndicatorPoint previous, InputIndicatorPoint target,
     double catchUpFactor, double maximumLag

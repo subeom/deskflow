@@ -19,9 +19,14 @@ class WindowsInputIndicatorPanel
 public:
   using TargetLocation = std::function<InputIndicatorTarget()>;
   using Clock = std::function<std::chrono::steady_clock::time_point()>;
+  using ScreenLocations = std::function<std::vector<InputIndicatorRect>()>;
 
   explicit WindowsInputIndicatorPanel(
       std::function<void()> presentationInvalidated = {}, TargetLocation targetLocation = {}, Clock clock = {}
+  );
+  WindowsInputIndicatorPanel(
+      std::function<void()> presentationInvalidated, TargetLocation targetLocation, Clock clock,
+      ScreenLocations screenLocations
   );
   ~WindowsInputIndicatorPanel();
 

@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QGuiApplication>
 #include <QImage>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QTest>
 #include <QWidget>
@@ -18,7 +19,9 @@
 #define NOMINMAX
 #include <Windows.h>
 
+#include <algorithm>
 #include <chrono>
+#include <vector>
 
 namespace {
 
@@ -46,6 +49,63 @@ QWidget *indicatorView()
   return nullptr;
 }
 
+int visibleIndicatorViews()
+{
+  int count = 0;
+  for (auto *widget : QApplication::topLevelWidgets()) {
+    if (widget->windowTitle() == QStringLiteral("Deskflow input indicator") && widget->isVisible()) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+BOOL CALLBACK collectMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM parameter)
+{
+  auto *screens = reinterpret_cast<std::vector<deskflow::gui::input::InputIndicatorRect> *>(parameter);
+  MONITORINFO info{sizeof(MONITORINFO)};
+  if (GetMonitorInfoW(monitor, &info)) {
+    screens->push_back({
+        .x = static_cast<double>(info.rcMonitor.left),
+        .y = -static_cast<double>(info.rcMonitor.bottom),
+        .width = static_cast<double>(info.rcMonitor.right - info.rcMonitor.left),
+        .height = static_cast<double>(info.rcMonitor.bottom - info.rcMonitor.top),
+    });
+  }
+  return TRUE;
+}
+
+std::vector<deskflow::gui::input::InputIndicatorRect> desktopMonitors()
+{
+  std::vector<deskflow::gui::input::InputIndicatorRect> screens;
+  EnumDisplayMonitors(nullptr, nullptr, collectMonitor, reinterpret_cast<LPARAM>(&screens));
+  if (screens.size() < 2) {
+    screens.clear();
+    DISPLAY_DEVICEW device{sizeof(DISPLAY_DEVICEW)};
+    for (DWORD index = 0; EnumDisplayDevicesW(nullptr, index, &device, 0); ++index) {
+      if ((device.StateFlags & DISPLAY_DEVICE_ACTIVE) == 0) {
+        continue;
+      }
+      DEVMODEW mode{sizeof(DEVMODEW)};
+      mode.dmSize = sizeof(DEVMODEW);
+      if (!EnumDisplaySettingsExW(device.DeviceName, ENUM_CURRENT_SETTINGS, &mode, 0) ||
+          mode.dmPelsWidth == 0 || mode.dmPelsHeight == 0) {
+        continue;
+      }
+      screens.push_back({
+          .x = static_cast<double>(mode.dmPosition.x),
+          .y = -static_cast<double>(mode.dmPosition.y + mode.dmPelsHeight),
+          .width = static_cast<double>(mode.dmPelsWidth),
+          .height = static_cast<double>(mode.dmPelsHeight),
+      });
+    }
+  }
+  std::sort(screens.begin(), screens.end(), [](const auto &left, const auto &right) {
+    return left.x < right.x;
+  });
+  return screens;
+}
+
 struct GlyphInk
 {
   QRect bounds;
@@ -53,6 +113,23 @@ struct GlyphInk
   int width = 0;
   int height = 0;
   int pixels = 0;
+};
+
+class VisibilityCounter : public QObject
+{
+public:
+  bool eventFilter(QObject *, QEvent *event) override
+  {
+    if (event->type() == QEvent::Hide) {
+      ++hideEvents;
+    } else if (event->type() == QEvent::Show) {
+      ++showEvents;
+    }
+    return false;
+  }
+
+  int hideEvents = 0;
+  int showEvents = 0;
 };
 
 GlyphInk renderGlyphInkFromView(
@@ -338,6 +415,215 @@ void WindowsInputIndicatorPanelTests::languageGlyphScalesWithIdleGrowth()
     QVERIFY(grown.bounds.top() > 0);
     QVERIFY(grown.bounds.right() < grown.canvas.width() - 1);
     QVERIFY(grown.bounds.bottom() < grown.canvas.height() - 1);
+  }
+}
+
+void WindowsInputIndicatorPanelTests::monitorCrossingKeepsSingleOverlay()
+{
+  using namespace deskflow::gui::input;
+  const auto geometry = QGuiApplication::primaryScreen()->geometry();
+  std::vector<InputIndicatorRect> screens{
+      {
+          .x = static_cast<double>(geometry.x()),
+          .y = -static_cast<double>(geometry.y() + geometry.height()),
+          .width = static_cast<double>(geometry.width()),
+          .height = static_cast<double>(geometry.height()),
+      },
+      {
+          .x = static_cast<double>(geometry.x() + geometry.width()),
+          .y = -static_cast<double>(geometry.y() + geometry.height()),
+          .width = static_cast<double>(geometry.width()),
+          .height = static_cast<double>(geometry.height()),
+      },
+  };
+  const auto boundary = screens[1].x;
+  InputIndicatorTarget target{
+      .point = {.x = boundary - 1, .y = screens[0].y + screens[0].height / 2.0},
+      .kind = InputIndicatorTargetKind::Pointer,
+  };
+  auto now = std::chrono::steady_clock::now();
+  for (const auto companion :
+       {InputIndicatorCompanion::Cat, InputIndicatorCompanion::Dog, InputIndicatorCompanion::Turtle}) {
+    for (const int scalePercent : {50, 100, 150, 250}) {
+      WindowsInputIndicatorPanel panel(
+          {}, [&target] { return target; }, [&now] { return now; }, [&screens] { return screens; }
+      );
+      QVERIFY(panel.show({
+          .source = deskflow::input::InputIndicatorSource::Korean2Set,
+          .companion = companion,
+          .position = InputIndicatorPosition::CursorFollowApproach,
+          .opacityPercent = 100,
+          .idleGrowthMaxScale = 1,
+          .cursorDistancePixels = 7,
+          .baseScalePercent = scalePercent,
+          .tone = InputIndicatorTone::Dark,
+      }));
+      auto *view = indicatorView();
+      QVERIFY(view);
+      VisibilityCounter visibility;
+      view->installEventFilter(&visibility);
+      for (int crossing = 0; crossing < 100; ++crossing) {
+        const bool onRight = crossing % 2 == 0;
+        target.point.x = boundary + (onRight ? 1 : -1);
+        now += std::chrono::milliseconds{8};
+        const auto moved = panel.move(InputIndicatorPosition::CursorFollowApproach);
+        QVERIFY(moved.visible);
+        QCoreApplication::processEvents();
+        QCOMPARE(visibleIndicatorViews(), 1);
+        QVERIFY(view);
+        const auto screenMinimum = onRight ? screens[1].x : screens[0].x;
+        const auto screenMaximum = onRight
+                                       ? screens[1].x + screens[1].width
+                                       : screens[0].x + screens[0].width;
+        QVERIFY(view->geometry().left() >= screenMinimum);
+        QVERIFY(view->geometry().right() < screenMaximum);
+        QCOMPARE(visibility.hideEvents, 0);
+        QCOMPARE(visibility.showEvents, 0);
+
+        if (crossing == 0 || crossing == 50) {
+          const auto allScreens = screens;
+          screens.clear();
+          const auto retained = panel.move(InputIndicatorPosition::CursorFollowApproach);
+          QVERIFY(retained.visible);
+          QCoreApplication::processEvents();
+          QCOMPARE(visibleIndicatorViews(), 1);
+          QVERIFY2(
+              renderGlyphInkFromView(view, companion, deskflow::input::InputIndicatorSource::Korean2Set).pixels > 0,
+              "transient screen miss cleared companion pixels"
+          );
+          QCOMPARE(visibility.hideEvents, 0);
+          QCOMPARE(visibility.showEvents, 0);
+          screens = allScreens;
+        }
+      }
+      view->removeEventFilter(&visibility);
+    }
+  }
+}
+
+void WindowsInputIndicatorPanelTests::monitorPositionsRetainSingleOverlay()
+{
+  using namespace deskflow::gui::input;
+  const auto geometry = QGuiApplication::primaryScreen()->geometry();
+  const std::vector<InputIndicatorRect> screens{
+      {
+          .x = static_cast<double>(geometry.x() - geometry.width()),
+          .y = -static_cast<double>(geometry.y() + geometry.height()),
+          .width = static_cast<double>(geometry.width()),
+          .height = static_cast<double>(geometry.height()),
+      },
+      {
+          .x = static_cast<double>(geometry.x()),
+          .y = -static_cast<double>(geometry.y() + geometry.height() * 1.5),
+          .width = static_cast<double>(geometry.width() * 0.75),
+          .height = static_cast<double>(geometry.height() * 1.5),
+      },
+  };
+  const auto boundary = screens[1].x;
+  const double y =
+      std::max(screens[0].y, screens[1].y) +
+      (std::min(
+           screens[0].y + screens[0].height,
+           screens[1].y + screens[1].height
+       ) -
+       std::max(screens[0].y, screens[1].y)) /
+          2.0;
+  InputIndicatorTarget target{
+      .point = {.x = boundary - 1, .y = y},
+      .kind = InputIndicatorTargetKind::Pointer,
+  };
+  auto now = std::chrono::steady_clock::now();
+  for (const auto position :
+       {InputIndicatorPosition::CursorBottomRight, InputIndicatorPosition::CursorTopRight,
+        InputIndicatorPosition::CursorBottomLeft, InputIndicatorPosition::CursorTopLeft,
+        InputIndicatorPosition::CursorFollowApproach}) {
+    for (const int distancePixels : {0, 7, 120}) {
+      WindowsInputIndicatorPanel panel(
+          {}, [&target] { return target; }, [&now] { return now; }, [&screens] { return screens; }
+      );
+      QVERIFY(panel.show({
+          .source = deskflow::input::InputIndicatorSource::LatinABC,
+          .companion = InputIndicatorCompanion::Cat,
+          .position = position,
+          .opacityPercent = 100,
+          .idleGrowthMaxScale = 1,
+          .cursorDistancePixels = distancePixels,
+          .baseScalePercent = 150,
+          .tone = InputIndicatorTone::Dark,
+      }));
+      auto *view = indicatorView();
+      QVERIFY(view);
+      VisibilityCounter visibility;
+      view->installEventFilter(&visibility);
+      for (int crossing = 0; crossing < 100; ++crossing) {
+        const bool onRight = crossing % 2 == 0;
+        target.point.x = boundary + (onRight ? 1 : -1);
+        now += std::chrono::milliseconds{8};
+        QVERIFY(panel.move(position).visible);
+        QCoreApplication::processEvents();
+        QCOMPARE(visibleIndicatorViews(), 1);
+        QCOMPARE(visibility.hideEvents, 0);
+        QCOMPARE(visibility.showEvents, 0);
+        QVERIFY(renderGlyphInkFromView(view, InputIndicatorCompanion::Cat,
+                                       deskflow::input::InputIndicatorSource::LatinABC).pixels > 0);
+        const auto &screen = onRight ? screens[1] : screens[0];
+        QVERIFY(view->geometry().left() >= screen.x);
+        QVERIFY(view->geometry().right() < screen.x + screen.width);
+      }
+      view->removeEventFilter(&visibility);
+    }
+  }
+}
+
+void WindowsInputIndicatorPanelTests::liveDualMonitorCrossingWhenRequested()
+{
+  if (qEnvironmentVariableIntValue("DESKFLOW_TEST_LIVE_DUAL_MONITOR") != 1) {
+    QSKIP("Set DESKFLOW_TEST_LIVE_DUAL_MONITOR=1 for a live dual-monitor crossing smoke test");
+  }
+  const auto screens = desktopMonitors();
+  if (screens.size() < 2) {
+    QSKIP("Win32 did not expose a second monitor for the live crossing smoke test");
+  }
+  const auto boundary = static_cast<int>(std::lround(screens[1].x));
+  const auto firstTop = static_cast<int>(std::lround(-(screens[0].y + screens[0].height)));
+  const auto secondTop = static_cast<int>(std::lround(-(screens[1].y + screens[1].height)));
+  const auto firstBottom = static_cast<int>(std::lround(-screens[0].y));
+  const auto secondBottom = static_cast<int>(std::lround(-screens[1].y));
+  const int overlapTop = std::max(firstTop, secondTop);
+  const int overlapBottom = std::min(firstBottom, secondBottom);
+  if (overlapTop >= overlapBottom) {
+    QSKIP("The test monitors do not share a vertical cursor path");
+  }
+  const int y = overlapTop + (overlapBottom - overlapTop) / 2;
+
+  const auto restore = QCursor::pos();
+  const auto restoreCursor = qScopeGuard([restore] { SetCursorPos(restore.x(), restore.y()); });
+  using namespace deskflow::gui::input;
+  WindowsInputIndicatorPanel panel({}, {}, {}, [&screens] { return screens; });
+  QVERIFY(panel.show({
+      .source = deskflow::input::InputIndicatorSource::Korean2Set,
+      .companion = InputIndicatorCompanion::Cat,
+      .position = InputIndicatorPosition::CursorFollowApproach,
+      .opacityPercent = 100,
+      .followSpeedPercent = 200,
+      .idleGrowthMaxScale = 2.5,
+      .cursorDistancePixels = 7,
+      .baseScalePercent = 150,
+      .showOverFullScreen = true,
+      .tone = InputIndicatorTone::Dark,
+  }));
+  for (int crossing = 0; crossing < 100; ++crossing) {
+    QVERIFY(SetCursorPos(boundary + (crossing % 2 == 0 ? 2 : -2), y));
+    QTest::qWait(8);
+    QVERIFY(panel.move(InputIndicatorPosition::CursorFollowApproach).visible);
+    QCoreApplication::processEvents();
+    QCOMPARE(visibleIndicatorViews(), 1);
+    auto *view = indicatorView();
+    QVERIFY(view);
+    QImage image(view->size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    view->render(&image);
+    QVERIFY(std::any_of(image.constBits(), image.constBits() + image.sizeInBytes(), [](uchar byte) { return byte; }));
   }
 }
 

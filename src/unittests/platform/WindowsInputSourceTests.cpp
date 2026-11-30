@@ -91,8 +91,8 @@ void WindowsInputSourceTests::classifiesOtherKeyboardLayoutsAsLatin()
 
 void WindowsInputSourceTests::classifiesIndicatorLocalState()
 {
-  QVERIFY(!deskflow::platform::isWindowsInputIndicatorLocal(false, false));
-  QVERIFY(!deskflow::platform::isWindowsInputIndicatorLocal(false, true));
+  QVERIFY(deskflow::platform::isWindowsInputIndicatorLocal(false, false));
+  QVERIFY(deskflow::platform::isWindowsInputIndicatorLocal(false, true));
   QVERIFY(!deskflow::platform::isWindowsInputIndicatorLocal(true, false));
   QVERIFY(deskflow::platform::isWindowsInputIndicatorLocal(true, true));
 }

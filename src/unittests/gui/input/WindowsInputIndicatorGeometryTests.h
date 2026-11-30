@@ -14,6 +14,7 @@ class WindowsInputIndicatorGeometryTests : public QObject
 private Q_SLOTS:
   void windowsCoordinatesClampAtEveryScreenEdge();
   void virtualScreensChooseTheCursorMonitor();
+  void monitorSeamSwitchesAndClampsWholeCanvas();
   void followApproachUsesWindowsYUpProjection();
   void baseScaleAndCursorDistanceComposeAcrossPositions();
 };

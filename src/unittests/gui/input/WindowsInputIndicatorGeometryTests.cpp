@@ -67,6 +67,42 @@ void WindowsInputIndicatorGeometryTests::virtualScreensChooseTheCursorMonitor()
   QVERIFY(onRight->x > 0);
 }
 
+void WindowsInputIndicatorGeometryTests::monitorSeamSwitchesAndClampsWholeCanvas()
+{
+  using namespace deskflow::gui::input;
+  const std::vector<InputIndicatorRect> screens{
+      {.x = 0, .y = -1728, .width = 4096, .height = 1728},
+      {.x = 4096, .y = -2498, .width = 1728, .height = 3072},
+  };
+  const auto left = inputIndicatorContainingScreen({.x = 4095.999, .y = -500}, screens);
+  const auto seam = inputIndicatorContainingScreen({.x = 4096, .y = -500}, screens);
+  const auto right = inputIndicatorContainingScreen({.x = 4096.001, .y = -500}, screens);
+  QCOMPARE(left, std::optional<std::size_t>{0});
+  QCOMPARE(seam, std::optional<std::size_t>{1});
+  QCOMPARE(right, std::optional<std::size_t>{1});
+
+  for (const int scalePercent : {50, 100, 150, 250}) {
+    const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat, 1, scalePercent);
+    const auto clamped = inputIndicatorClampFollowerCanvas(
+        {.x = 4088, .y = -500},
+        {.width = style.canvasWidth, .height = style.canvasHeight},
+        {.x = style.canvasOffsetX, .y = style.canvasOffsetY},
+        screens[1], style.screenMargin
+    );
+    QVERIFY(clamped);
+    QVERIFY(clamped->x - style.canvasOffsetX >= screens[1].x + style.screenMargin);
+    QVERIFY(
+        clamped->x - style.canvasOffsetX + style.canvasWidth <=
+        screens[1].x + screens[1].width - style.screenMargin
+    );
+    QVERIFY(clamped->y - style.canvasOffsetY >= screens[1].y + style.screenMargin);
+    QVERIFY(
+        clamped->y - style.canvasOffsetY + style.canvasHeight <=
+        screens[1].y + screens[1].height - style.screenMargin
+    );
+  }
+}
+
 void WindowsInputIndicatorGeometryTests::followApproachUsesWindowsYUpProjection()
 {
   using namespace deskflow::gui::input;
