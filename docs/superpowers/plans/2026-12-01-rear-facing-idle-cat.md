@@ -74,7 +74,7 @@ Expected: FAIL on the released frontal extent, ear top, or no-snout raster gate.
 Each Idle frame will use only rounded cubic contours around a back-facing body:
 
 ```cpp
-inline constexpr std::array<MacInputIndicatorCatPathCommand, 33>
+inline constexpr std::array<MacInputIndicatorCatPathCommand, 32>
 kCatIdleRearNeutralNearCommands{{
   {Move,  9.2f, 5.2f, 0, 0, 0, 0},
   {Cubic, 7.2f, 4.4f, 4.3f, 4.6f, 3.4f, 6.5f},
@@ -85,13 +85,13 @@ kCatIdleRearNeutralNearCommands{{
   {Move,  9.6f, 5.2f, 0, 0, 0, 0},
   {Cubic, 8.7f, 5.5f, 8.3f, 6.5f, 8.6f, 7.5f},
   {Cubic, 7.9f, 9.3f, 8.4f, 11.5f, 10.1f, 13.1f},
-  {Cubic, 9.4f, 14.1f, 9.6f, 15.4f, 10.8f, 16.0f},
-  {Cubic, 10.3f, 16.1f, 10.8f, 16.2f, 11.6f, 16.1f},
-  {Cubic, 12.4f, 16.2f, 13.0f, 15.5f, 13.7f, 15.2f},
+  {Cubic, 9.4f, 14.1f, 9.6f, 15.2f, 10.8f, 15.8f},
+  {Cubic, 10.3f, 15.8f, 10.8f, 15.9f, 11.6f, 15.8f},
+  {Cubic, 12.4f, 15.9f, 13.0f, 15.5f, 13.7f, 15.2f},
   {Cubic, 14.6f, 14.9f, 15.6f, 14.9f, 16.4f, 15.2f},
-  {Cubic, 17.1f, 15.6f, 17.8f, 16.1f, 18.5f, 16.2f},
-  {Cubic, 19.3f, 16.3f, 19.8f, 16.2f, 19.3f, 15.8f},
-  {Cubic, 20.5f, 15.2f, 20.7f, 13.9f, 20.0f, 12.9f},
+  {Cubic, 17.1f, 15.5f, 17.8f, 15.8f, 18.5f, 15.9f},
+  {Cubic, 19.3f, 16.0f, 19.8f, 15.9f, 19.3f, 15.7f},
+  {Cubic, 20.8f, 15.2f, 21.2f, 13.9f, 20.9f, 12.9f},
   {Cubic, 21.7f, 11.2f, 21.7f, 8.7f, 20.5f, 6.9f},
   {Cubic, 20.0f, 6.1f, 20.3f, 5.5f, 21.0f, 5.0f},
   {Cubic, 21.5f, 4.4f, 20.6f, 4.1f, 19.9f, 4.5f},
@@ -182,9 +182,9 @@ PATH="$Q/bin:$PATH" QT_QPA_PLATFORM=offscreen HOME="$S/home" \
   XDG_CACHE_HOME="$S/cache" XDG_CONFIG_HOME="$S/config" TMPDIR="$S/tmp" \
   "$B/src/unittests/gui/input/InputIndicatorGeometryTests" \
   catIdleRearViewRemovesSideProfile \
-  catIdleFaceRoundingCoversNearAndFarPaths \
+  catIdleRearSupportPreservesTangents \
   catMovingFacePathsStayPointEquivalent \
-  catIdleFarFaceRasterSoftensAtFiveX \
+  catIdleRearFarSupportStaysPointEquivalent \
   catLabelLayoutFitsEveryArtworkPoseAndSource \
   coreTextCatGlyphPixelsStayInsideSilhouette \
   allCompanionCanvasContainsEightHeadings -o -,txt
@@ -225,14 +225,23 @@ Confirm visually:
 
 - [ ] **Step 3: Restore temporary test instrumentation**
 
+Save the real test diff before adding temporary render code, then reapply that
+exact patch after the images are generated:
+
 ```bash
+git diff -- \
+  src/unittests/gui/input/InputIndicatorGeometryTests.h \
+  src/unittests/gui/input/InputIndicatorGeometryTests.mm \
+  > /tmp/rear-cat-test-implementation.patch
+# add temporary renderer, build/run it
 git restore --worktree -- \
   src/unittests/gui/input/InputIndicatorGeometryTests.h \
   src/unittests/gui/input/InputIndicatorGeometryTests.mm
+git apply /tmp/rear-cat-test-implementation.patch
 git status --short
 ```
 
-Expected: the only tracked changes are the committed production/test implementation, and the PNGs remain in session files.
+Expected: the production/test implementation is restored exactly, and the PNGs remain in session files.
 
 ### Task 5: Run final gates and commit
 
@@ -245,10 +254,10 @@ Expected: the only tracked changes are the committed production/test implementat
 PATH="$Q/bin:$PATH" QT_QPA_PLATFORM=offscreen HOME="$S/home" \
   XDG_CACHE_HOME="$S/cache" XDG_CONFIG_HOME="$S/config" TMPDIR="$S/tmp" \
   "$B/src/unittests/gui/input/InputIndicatorGeometryTests" \
-  catFaceRoundingSoftensAllNinePoses \
+  catFaceRoundingPreservesIdleRearAndSoftensMovingPoses \
   catIdleRearViewRemovesSideProfile \
   catMovingFacePathsStayPointEquivalent \
-  catIdleFarFaceRasterSoftensAtFiveX \
+  catIdleRearFarSupportStaysPointEquivalent \
   catArtworkMetricsMatchApprovedSource \
   catLabelLayoutFitsEveryArtworkPoseAndSource \
   coreTextCatGlyphPixelsStayInsideSilhouette \

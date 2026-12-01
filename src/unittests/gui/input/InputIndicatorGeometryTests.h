@@ -43,10 +43,11 @@ private Q_SLOTS:
   void catRenderModelUsesSideProfileAndPersistentFacing();
   void catTorsoContourExpandsWithoutPadPrimitive();
   void catArtworkFramesFollowApprovedPoseSheet();
-  void catFaceRoundingSoftensAllNinePoses();
-  void catIdleFaceRoundingCoversNearAndFarPaths();
+  void catFaceRoundingPreservesIdleRearAndSoftensMovingPoses();
+  void catIdleRearViewRemovesSideProfile();
+  void catIdleRearSupportPreservesTangents();
   void catMovingFacePathsStayPointEquivalent();
-  void catIdleFarFaceRasterSoftensAtFiveX();
+  void catIdleRearFarSupportStaysPointEquivalent();
   void catArtworkMetricsMatchApprovedSource();
   void catLabelLayoutFitsEveryArtworkPoseAndSource();
   void coreTextInkBoundsExposeGlyphOrigin();

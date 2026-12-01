@@ -920,71 +920,13 @@ InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
     InputIndicatorCatArtworkPart part
 )
 {
-  if (!inputIndicatorCatArtworkFrameIsIdle(pose.artworkFrame)) {
-    return inputIndicatorCatRoundedFacePoint(
-        point, pose.headBounds, pose.innerLanguageBounds
-    );
+  (void)part;
+  if (inputIndicatorCatArtworkFrameIsIdle(pose.artworkFrame)) {
+    return point;
   }
-  const double frontPawFaceBoundary =
-        pose.frontPawBounds.x +
-        pose.frontPawBounds.width +
-        1.75;
-  const double frontPawFaceTop =
-        pose.frontPawBounds.y +
-        pose.frontPawBounds.height +
-        0.75;
-  const auto headBottom =
-      std::min(pose.headBounds.y, pose.silhouetteBounds.y);
-  const InputIndicatorRect idleHeadBounds{
-      .x = pose.headBounds.x,
-      .y = headBottom,
-      .width = pose.headBounds.width,
-      .height =
-          pose.headBounds.y +
-          pose.headBounds.height -
-          headBottom,
-  };
-  const auto rounded =
-      roundedCatFacePoint(
-          point,
-          idleHeadBounds,
-          pose.innerLanguageBounds,
-          part == InputIndicatorCatArtworkPart::Near
-              ? 0.45
-              : 0.80,
-          part == InputIndicatorCatArtworkPart::Near
-              ? 0.95
-              : 0.0,
-          part == InputIndicatorCatArtworkPart::Near
-      );
-  const double faceStartX = frontPawFaceBoundary;
-  const double faceEndX =
-      pose.headBounds.x + pose.headBounds.width - 0.75;
-  const double faceStartY = frontPawFaceTop;
-  const double faceEndY = pose.headBounds.y;
-  const double yWeight =
-      smoothstep01(
-          (point.y - faceStartY) /
-          (faceEndY - faceStartY)
-      );
-  const double faceWeight =
-      part == InputIndicatorCatArtworkPart::Near
-          ? yWeight
-          : std::max(
-                smoothstep01(
-                    (point.x - faceStartX) /
-                    (faceEndX - faceStartX)
-                ),
-                yWeight
-            );
-  return {
-      .x =
-          point.x +
-          (rounded.x - point.x) * faceWeight,
-      .y =
-          point.y +
-          (rounded.y - point.y) * faceWeight,
-  };
+  return inputIndicatorCatRoundedFacePoint(
+      point, pose.headBounds, pose.innerLanguageBounds
+  );
 }
 
 InputIndicatorPoint inputIndicatorCatArtworkPoint(
