@@ -44,6 +44,9 @@ private Q_SLOTS:
   void catTorsoContourExpandsWithoutPadPrimitive();
   void catArtworkFramesFollowApprovedPoseSheet();
   void catFaceRoundingSoftensAllNinePoses();
+  void catIdleFaceRoundingCoversNearAndFarPaths();
+  void catMovingFacePathsStayPointEquivalent();
+  void catIdleFarFaceRasterSoftensAtFiveX();
   void catArtworkMetricsMatchApprovedSource();
   void catLabelLayoutFitsEveryArtworkPoseAndSource();
   void coreTextInkBoundsExposeGlyphOrigin();

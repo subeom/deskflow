@@ -857,8 +857,13 @@ InputIndicatorPoint inputIndicatorCatTorsoPoint(
   return point;
 }
 
-InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
-    InputIndicatorPoint point, const InputIndicatorRect &headBounds, const InputIndicatorRect &languageBounds
+static InputIndicatorPoint roundedCatFacePoint(
+    InputIndicatorPoint point,
+    const InputIndicatorRect &headBounds,
+    const InputIndicatorRect &languageBounds,
+    double muzzleInset,
+    double earInset,
+    bool roundLowerEdge
 )
 {
   if (!finitePoint(point) || !std::isfinite(headBounds.x) || !std::isfinite(headBounds.y) ||
@@ -877,12 +882,160 @@ InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
   const double normalizedX = (point.x - headBounds.x) / headBounds.width;
   const double normalizedY = (point.y - headBounds.y) / headBounds.height;
   const double muzzleWidth = smoothstep01((normalizedX - 0.20) / 0.80);
-  point.x -= 0.45 * muzzleWidth;
+  point.x -= muzzleInset * muzzleWidth;
 
   const double earTop = smoothstep01((normalizedY - 0.78) / 0.22);
-  const double earWidth = smoothstep01((normalizedX - 0.15) / 0.85);
-  point.y -= 0.35 * earTop * earWidth;
+  const double earBottom =
+      roundLowerEdge ? smoothstep01((0.35 - normalizedY) / 0.35) : 0.0;
+  const double upperEarWidth =
+      smoothstep01((normalizedX - 0.15) / 0.85);
+  const double lowerEarWidth =
+      roundLowerEdge ? 1.0 : 0.0;
+  point.y += earInset * earBottom * lowerEarWidth;
+  point.y -= earInset * earTop * upperEarWidth;
   return point;
+}
+
+InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
+    InputIndicatorPoint point, const InputIndicatorRect &headBounds, const InputIndicatorRect &languageBounds
+)
+{
+  return roundedCatFacePoint(
+      point, headBounds, languageBounds, 0.45, 0.35, false
+  );
+}
+
+static bool inputIndicatorCatArtworkFrameIsIdle(
+    InputIndicatorCatArtworkFrame frame
+)
+{
+  return frame == InputIndicatorCatArtworkFrame::IdleRise ||
+         frame == InputIndicatorCatArtworkFrame::IdleNeutral ||
+         frame == InputIndicatorCatArtworkFrame::IdleFall;
+}
+
+InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
+    InputIndicatorPoint point,
+    const InputIndicatorCatPose &pose,
+    InputIndicatorCatArtworkPart part
+)
+{
+  if (!inputIndicatorCatArtworkFrameIsIdle(pose.artworkFrame)) {
+    return inputIndicatorCatRoundedFacePoint(
+        point, pose.headBounds, pose.innerLanguageBounds
+    );
+  }
+  const double frontPawFaceBoundary =
+        pose.frontPawBounds.x +
+        pose.frontPawBounds.width +
+        1.75;
+  const double frontPawFaceTop =
+        pose.frontPawBounds.y +
+        pose.frontPawBounds.height +
+        0.75;
+  const auto headBottom =
+      std::min(pose.headBounds.y, pose.silhouetteBounds.y);
+  const InputIndicatorRect idleHeadBounds{
+      .x = pose.headBounds.x,
+      .y = headBottom,
+      .width = pose.headBounds.width,
+      .height =
+          pose.headBounds.y +
+          pose.headBounds.height -
+          headBottom,
+  };
+  const auto rounded =
+      roundedCatFacePoint(
+          point,
+          idleHeadBounds,
+          pose.innerLanguageBounds,
+          part == InputIndicatorCatArtworkPart::Near
+              ? 0.45
+              : 0.80,
+          part == InputIndicatorCatArtworkPart::Near
+              ? 0.95
+              : 0.0,
+          part == InputIndicatorCatArtworkPart::Near
+      );
+  const double faceStartX = frontPawFaceBoundary;
+  const double faceEndX =
+      pose.headBounds.x + pose.headBounds.width - 0.75;
+  const double faceStartY = frontPawFaceTop;
+  const double faceEndY = pose.headBounds.y;
+  const double yWeight =
+      smoothstep01(
+          (point.y - faceStartY) /
+          (faceEndY - faceStartY)
+      );
+  const double faceWeight =
+      part == InputIndicatorCatArtworkPart::Near
+          ? yWeight
+          : std::max(
+                smoothstep01(
+                    (point.x - faceStartX) /
+                    (faceEndX - faceStartX)
+                ),
+                yWeight
+            );
+  return {
+      .x =
+          point.x +
+          (rounded.x - point.x) * faceWeight,
+      .y =
+          point.y +
+          (rounded.y - point.y) * faceWeight,
+  };
+}
+
+InputIndicatorPoint inputIndicatorCatArtworkPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleTailFrame &tailFrame,
+    const InputIndicatorCatStartleFrame &startleFrame,
+    InputIndicatorCatArtworkPart part,
+    bool facesRight,
+    double facingScaleX,
+    double bodyHeadingRadians
+)
+{
+  const bool applyFaceRounding =
+      part == InputIndicatorCatArtworkPart::Near ||
+      inputIndicatorCatArtworkFrameIsIdle(pose.artworkFrame);
+  const auto facePoint =
+      applyFaceRounding
+          ? inputIndicatorCatRoundedFacePoint(
+                point, pose, part
+            )
+          : point;
+  if (part == InputIndicatorCatArtworkPart::Far) {
+    const auto startlePoint =
+        inputIndicatorCatStartlePoint(
+            facePoint, startleFrame, false
+        );
+    return inputIndicatorCatBodyPoint(
+        startlePoint,
+        facesRight,
+        facingScaleX,
+        bodyHeadingRadians
+    );
+  }
+
+  const auto torsoPoint =
+      inputIndicatorCatTorsoPoint(pose, facePoint);
+  const auto tailPoint =
+      inputIndicatorCatIdleTailPoint(
+          torsoPoint, tailFrame
+      );
+  const auto startlePoint =
+      inputIndicatorCatStartlePoint(
+          tailPoint, startleFrame, true
+      );
+  return inputIndicatorCatBodyPoint(
+      startlePoint,
+      facesRight,
+      facingScaleX,
+      bodyHeadingRadians
+  );
 }
 
 InputIndicatorCatIdleTailMotionState

@@ -242,20 +242,26 @@ NSBezierPath *artworkPath(
     std::span<const MacInputIndicatorCatPathCommand> commands,
     const InputIndicatorCatIdleTailFrame &tailFrame,
     const InputIndicatorCatStartleFrame &startleFrame = {},
+    InputIndicatorCatArtworkPart part = InputIndicatorCatArtworkPart::Near,
     bool facesRight = true,
     double facingScaleX = 1,
     double bodyHeadingRadians = 0
 )
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed = [&pose, &tailFrame, &startleFrame, facesRight, facingScaleX,
+  const auto deformed = [&pose, &tailFrame, &startleFrame, part,
+                         facesRight, facingScaleX,
                          bodyHeadingRadians](double x, double y) {
-    const auto facePoint =
-        inputIndicatorCatRoundedFacePoint({.x = x, .y = y}, pose.headBounds, pose.innerLanguageBounds);
-    const auto torsoPoint = inputIndicatorCatTorsoPoint(pose, facePoint);
-    const auto tailPoint = inputIndicatorCatIdleTailPoint(torsoPoint, tailFrame);
-    const auto startlePoint = inputIndicatorCatStartlePoint(tailPoint, startleFrame, true);
-    return inputIndicatorCatBodyPoint(startlePoint, facesRight, facingScaleX, bodyHeadingRadians);
+    return inputIndicatorCatArtworkPoint(
+        pose,
+        {.x = x, .y = y},
+        tailFrame,
+        startleFrame,
+        part,
+        facesRight,
+        facingScaleX,
+        bodyHeadingRadians
+    );
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -289,6 +295,43 @@ NSBezierPath *artworkPath(
     }
   }
   return path;
+}
+
+InputIndicatorPoint legacyCatArtworkPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleTailFrame &tailFrame,
+    bool nearPart,
+    const InputIndicatorCatStartleFrame &startleFrame = {},
+    bool facesRight = true,
+    double facingScaleX = 1,
+    double bodyHeadingRadians = 0
+)
+{
+  if (!nearPart) {
+    return inputIndicatorCatBodyPoint(
+        inputIndicatorCatStartlePoint(
+            point, startleFrame, false
+        ),
+        facesRight, facingScaleX, bodyHeadingRadians
+    );
+  }
+  const auto facePoint =
+      inputIndicatorCatRoundedFacePoint(
+          point, pose.headBounds, pose.innerLanguageBounds
+      );
+  const auto torsoPoint =
+      inputIndicatorCatTorsoPoint(pose, facePoint);
+  const auto tailPoint =
+      inputIndicatorCatIdleTailPoint(
+          torsoPoint, tailFrame
+      );
+  return inputIndicatorCatBodyPoint(
+      inputIndicatorCatStartlePoint(
+          tailPoint, startleFrame, true
+      ),
+      facesRight, facingScaleX, bodyHeadingRadians
+  );
 }
 
 NSBezierPath *companionArtworkPath(
@@ -493,8 +536,11 @@ NSBitmapImageRep *catBodyBitmap(
   );
   NSBezierPath *far =
       artworkPath(
+          pose,
           artwork.far,
+          tailFrame,
           startleFrame,
+          InputIndicatorCatArtworkPart::Far,
           facesRight,
           facingScaleX,
           effectiveHeading
@@ -505,6 +551,7 @@ NSBitmapImageRep *catBodyBitmap(
           artwork.near,
           tailFrame,
           startleFrame,
+          InputIndicatorCatArtworkPart::Near,
           facesRight,
           facingScaleX,
           effectiveHeading
@@ -1129,6 +1176,49 @@ InputIndicatorRect bitmapAlphaBounds(
   };
 }
 
+InputIndicatorRect bitmapAlphaBoundsOnFacingHalf(
+    NSBitmapImageRep *bitmap,
+    const InputIndicatorRect &fullBounds,
+    bool facesRight
+)
+{
+  const NSInteger divider =
+      static_cast<NSInteger>(std::lround(
+          fullBounds.x + fullBounds.width / 2.0
+      ));
+  const NSInteger start =
+      facesRight ? divider : 0;
+  const NSInteger end =
+      facesRight ? bitmap.pixelsWide : divider + 1;
+  NSInteger left = bitmap.pixelsWide;
+  NSInteger right = -1;
+  NSInteger bottom = bitmap.pixelsHigh;
+  NSInteger top = -1;
+  for (NSInteger y = 0; y < bitmap.pixelsHigh; ++y) {
+    for (NSInteger x = start; x < end; ++x) {
+      if ([bitmap colorAtX:x y:y].alphaComponent <=
+          0.02) {
+        continue;
+      }
+      left = std::min(left, x);
+      right = std::max(right, x);
+      bottom = std::min(bottom, y);
+      top = std::max(top, y);
+    }
+  }
+  if (right < left || top < bottom) {
+    return {};
+  }
+  return {
+      .x = static_cast<double>(left),
+      .y = static_cast<double>(bottom),
+      .width =
+          static_cast<double>(right - left + 1),
+      .height =
+          static_cast<double>(top - bottom + 1),
+  };
+}
+
 NSView *catPanelView()
 {
   Class panelClass =
@@ -1162,7 +1252,8 @@ NSInteger catPanelCount()
 
 NSBitmapImageRep *catPartMask(
     const InputIndicatorCatPose &pose, const InputIndicatorCatIdleTailFrame &tailFrame, int pixelScale,
-    double idleScale, bool nearPart
+    double idleScale, bool nearPart, bool facesRight = true, double bodyHeadingRadians = 0,
+    bool legacyFar = false
 )
 {
   const auto artwork = macInputIndicatorCatArtwork(pose.artworkFrame);
@@ -1190,8 +1281,38 @@ NSBitmapImageRep *catPartMask(
   const auto displayOrigin = macInputIndicatorDisplayPoint({}, idleScale);
   CGContextTranslateCTM(context, displayOrigin.x + style.canvasOffsetX, displayOrigin.y + style.canvasOffsetY);
   CGContextScaleCTM(context, style.visualScale, style.visualScale);
-  NSBezierPath *part =
-      nearPart ? artworkPath(pose, artwork.near, tailFrame, {}, true) : artworkPath(artwork.far, {}, true);
+  NSBezierPath *part = nil;
+  if (nearPart) {
+    part = artworkPath(
+        pose,
+        artwork.near,
+        tailFrame,
+        {},
+        InputIndicatorCatArtworkPart::Near,
+        facesRight,
+        1,
+        bodyHeadingRadians
+    );
+  } else if (legacyFar) {
+    part = artworkPath(
+        artwork.far,
+        {},
+        facesRight,
+        1,
+        bodyHeadingRadians
+    );
+  } else {
+    part = artworkPath(
+        pose,
+        artwork.far,
+        tailFrame,
+        {},
+        InputIndicatorCatArtworkPart::Far,
+        facesRight,
+        1,
+        bodyHeadingRadians
+    );
+  }
   [[NSColor blackColor] setFill];
   [part fill];
   CGContextRestoreGState(context);
@@ -3665,7 +3786,8 @@ void InputIndicatorGeometryTests::catFaceRoundingSoftensAllNinePoses()
         return;
       }
       rawMaximumX = std::max(rawMaximumX, point.x);
-      const auto rounded = inputIndicatorCatRoundedFacePoint(point, pose.headBounds, pose.innerLanguageBounds);
+      const auto rounded =
+          inputIndicatorCatRoundedFacePoint(point, pose);
       roundedMaximumX = std::max(roundedMaximumX, rounded.x);
       QVERIFY(rounded.x <= point.x + 1e-9);
     };
@@ -3678,20 +3800,26 @@ void InputIndicatorGeometryTests::catFaceRoundingSoftensAllNinePoses()
     }
     QVERIFY(rawMaximumX > pose.headBounds.x);
     qInfo() << "cat-rounded-face" << static_cast<int>(pose.artworkFrame) << rawMaximumX << roundedMaximumX;
-    QVERIFY(rawMaximumX - roundedMaximumX >= 0.25);
+    const double minimumInset =
+        testPose.state == InputIndicatorMotionState::Idle
+            ? 0.40
+            : 0.25;
+    QVERIFY(rawMaximumX - roundedMaximumX >= minimumInset);
 
     const InputIndicatorPoint body{
         .x = pose.torsoBounds.x,
         .y = pose.torsoBounds.y + pose.torsoBounds.height / 2.0,
     };
-    const auto roundedBody = inputIndicatorCatRoundedFacePoint(body, pose.headBounds, pose.innerLanguageBounds);
+    const auto roundedBody =
+        inputIndicatorCatRoundedFacePoint(body, pose);
     QCOMPARE(roundedBody.x, body.x);
     QCOMPARE(roundedBody.y, body.y);
     const InputIndicatorPoint labelCenter{
         .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
         .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
     };
-    const auto roundedLabel = inputIndicatorCatRoundedFacePoint(labelCenter, pose.headBounds, pose.innerLanguageBounds);
+    const auto roundedLabel =
+        inputIndicatorCatRoundedFacePoint(labelCenter, pose);
     QCOMPARE(roundedLabel.x, labelCenter.x);
     QCOMPARE(roundedLabel.y, labelCenter.y);
 
@@ -3736,6 +3864,735 @@ void InputIndicatorGeometryTests::catFaceRoundingSoftensAllNinePoses()
     }
   }
   QCOMPARE(rasterCases, 288);
+}
+
+void InputIndicatorGeometryTests::catIdleFaceRoundingCoversNearAndFarPaths()
+{
+  struct TransformedCommand
+  {
+    MacInputIndicatorCatPathCommandType type;
+    InputIndicatorPoint start;
+    InputIndicatorPoint control1;
+    InputIndicatorPoint control2;
+    InputIndicatorPoint end;
+  };
+  const InputIndicatorCatArtworkFrame frames[] = {
+      InputIndicatorCatArtworkFrame::IdleRise,
+      InputIndicatorCatArtworkFrame::IdleNeutral,
+      InputIndicatorCatArtworkFrame::IdleFall,
+  };
+  const InputIndicatorCatIdleTailFrame tail;
+  const InputIndicatorCatStartleFrame startle;
+
+  for (const auto frame : frames) {
+    const auto phase =
+        frame == InputIndicatorCatArtworkFrame::IdleRise
+            ? 0.25
+            : frame == InputIndicatorCatArtworkFrame::IdleFall
+                  ? 0.75
+                  : 0.0;
+    const auto pose = inputIndicatorCatPose(
+        InputIndicatorMotionState::Idle, phase, false
+    );
+    QCOMPARE(pose.artworkFrame, frame);
+    const auto artwork = macInputIndicatorCatArtwork(frame);
+
+    double farRawMaximumX = -1;
+    double farRoundedMaximumX = -1;
+    double farRawMinimumY = std::numeric_limits<double>::infinity();
+    double farRoundedMinimumY = std::numeric_limits<double>::infinity();
+    InputIndicatorPoint farRawMinimumPoint;
+    InputIndicatorPoint farRoundedMinimumPoint;
+    double nearEarInset = 0;
+    bool nearChanged = false;
+    bool farChanged = false;
+    const auto checkCommands =
+        [&](std::span<const MacInputIndicatorCatPathCommand> commands,
+            InputIndicatorCatArtworkPart part) {
+          for (const auto &command : commands) {
+            if (command.type ==
+                MacInputIndicatorCatPathCommandType::Close) {
+              continue;
+            }
+            const std::array<InputIndicatorPoint, 3> points{
+                InputIndicatorPoint{.x = command.x1, .y = command.y1},
+                InputIndicatorPoint{.x = command.x2, .y = command.y2},
+                InputIndicatorPoint{.x = command.x3, .y = command.y3},
+            };
+            const auto count =
+                command.type == MacInputIndicatorCatPathCommandType::Cubic
+                    ? 3
+                    : 1;
+            for (int index = 0; index < count; ++index) {
+              const auto point = points[static_cast<size_t>(index)];
+              const bool nearPart =
+                  part == InputIndicatorCatArtworkPart::Near;
+              const auto legacy = legacyCatArtworkPoint(
+                  pose, point, tail, nearPart, startle,
+                  true, 1, 0
+              );
+              const auto rounded =
+                  inputIndicatorCatArtworkPoint(
+                      pose,
+                      point,
+                      tail,
+                      startle,
+                      part,
+                      true,
+                      1,
+                      0
+                  );
+              const bool changed =
+                      std::abs(legacy.x - rounded.x) > 1e-9 ||
+                      std::abs(legacy.y - rounded.y) > 1e-9;
+              const double frontPawTop =
+                  pose.frontPawBounds.y +
+                  pose.frontPawBounds.height +
+                  0.75;
+              const double frontPawFaceX =
+                  pose.frontPawBounds.x +
+                  pose.frontPawBounds.width +
+                  1.75;
+              const bool inFrontPawTransition =
+                  point.y <= frontPawTop &&
+                  (nearPart ||
+                   point.x <= frontPawFaceX);
+              if (inFrontPawTransition) {
+                QVERIFY2(
+                    !changed,
+                    qPrintable(
+                        QStringLiteral(
+                            "frame=%1 part=%2 paw point=(%3,%4)"
+                        )
+                            .arg(static_cast<int>(frame))
+                            .arg(
+                                nearPart
+                                    ? QStringLiteral("near")
+                                    : QStringLiteral("far")
+                            )
+                            .arg(point.x)
+                            .arg(point.y)
+                    )
+                );
+              }
+              if (nearPart) {
+                nearChanged |= changed;
+                nearEarInset = std::max(
+                    nearEarInset,
+                    std::abs(rounded.y - legacy.y)
+                );
+              } else {
+                farChanged |= changed;
+                farRawMaximumX = std::max(
+                    farRawMaximumX, legacy.x
+                );
+                farRoundedMaximumX = std::max(
+                    farRoundedMaximumX, rounded.x
+                );
+                if (!inFrontPawTransition) {
+                  if (legacy.y < farRawMinimumY) {
+                    farRawMinimumY = legacy.y;
+                    farRawMinimumPoint = legacy;
+                  }
+                  if (rounded.y < farRoundedMinimumY) {
+                    farRoundedMinimumY = rounded.y;
+                    farRoundedMinimumPoint = rounded;
+                  }
+                }
+              }
+            }
+          }
+        };
+    const auto transformedCommands =
+        [&](std::span<const MacInputIndicatorCatPathCommand> commands,
+            InputIndicatorCatArtworkPart part,
+            bool current) {
+          std::vector<TransformedCommand> result;
+          InputIndicatorPoint currentPoint;
+          for (const auto &command : commands) {
+            if (command.type ==
+                MacInputIndicatorCatPathCommandType::Close) {
+              continue;
+            }
+            const bool nearPart =
+                part == InputIndicatorCatArtworkPart::Near;
+            const auto transform =
+                [&](InputIndicatorPoint point) {
+                  return current
+                      ? inputIndicatorCatArtworkPoint(
+                            pose,
+                            point,
+                            tail,
+                            startle,
+                            part,
+                            true,
+                            1,
+                            0
+                        )
+                      : legacyCatArtworkPoint(
+                            pose,
+                            point,
+                            tail,
+                            nearPart,
+                            startle
+                        );
+                };
+            if (command.type ==
+                MacInputIndicatorCatPathCommandType::Move) {
+              currentPoint = transform({
+                  .x = command.x1,
+                  .y = command.y1,
+              });
+              result.push_back({
+                  .type = command.type,
+                  .start = currentPoint,
+                  .control1 = currentPoint,
+                  .control2 = currentPoint,
+                  .end = currentPoint,
+              });
+              continue;
+            }
+            const auto start = currentPoint;
+            const auto control1 = transform({
+                .x = command.x1,
+                .y = command.y1,
+            });
+            const auto control2 = transform({
+                .x = command.x2,
+                .y = command.y2,
+            });
+            const auto end =
+                command.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? transform({
+                          .x = command.x3,
+                          .y = command.y3,
+                      })
+                    : control1;
+            result.push_back({
+                .type = command.type,
+                .start = start,
+                .control1 = control1,
+                .control2 = control2,
+                .end = end,
+            });
+            currentPoint = end;
+          }
+          return result;
+        };
+    const auto tangentCosine =
+        [](InputIndicatorPoint incoming,
+           InputIndicatorPoint outgoing) {
+          const auto incomingLength =
+              std::hypot(incoming.x, incoming.y);
+          const auto outgoingLength =
+              std::hypot(outgoing.x, outgoing.y);
+          if (incomingLength <= 1e-12 ||
+              outgoingLength <= 1e-12) {
+            return 1.0;
+          }
+          return (
+              incoming.x * outgoing.x +
+              incoming.y * outgoing.y
+          ) / (incomingLength * outgoingLength);
+        };
+    const auto checkTangents =
+        [&](std::span<const MacInputIndicatorCatPathCommand> commands,
+            InputIndicatorCatArtworkPart part) {
+          const auto legacy =
+              transformedCommands(commands, part, false);
+          const auto current =
+              transformedCommands(commands, part, true);
+          for (size_t index = 1;
+               index < legacy.size();
+               ++index) {
+            const auto &previousLegacy =
+                legacy[index - 1];
+            const auto &commandLegacy =
+                legacy[index];
+            const auto &previousCurrent =
+                current[index - 1];
+            const auto &commandCurrent =
+                current[index];
+            if (commandLegacy.type ==
+                    MacInputIndicatorCatPathCommandType::Move ||
+                previousLegacy.type ==
+                    MacInputIndicatorCatPathCommandType::Move) {
+              continue;
+            }
+            const auto incomingLegacy =
+                previousLegacy.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? InputIndicatorPoint{
+                          .x =
+                              previousLegacy.end.x -
+                              previousLegacy.control2.x,
+                          .y =
+                              previousLegacy.end.y -
+                              previousLegacy.control2.y,
+                      }
+                    : InputIndicatorPoint{
+                          .x =
+                              previousLegacy.end.x -
+                              previousLegacy.start.x,
+                          .y =
+                              previousLegacy.end.y -
+                              previousLegacy.start.y,
+                      };
+            const auto outgoingLegacy =
+                commandLegacy.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? InputIndicatorPoint{
+                          .x =
+                              commandLegacy.control1.x -
+                              commandLegacy.start.x,
+                          .y =
+                              commandLegacy.control1.y -
+                              commandLegacy.start.y,
+                      }
+                    : InputIndicatorPoint{
+                          .x =
+                              commandLegacy.end.x -
+                              commandLegacy.start.x,
+                          .y =
+                              commandLegacy.end.y -
+                              commandLegacy.start.y,
+                      };
+            const auto incomingCurrent =
+                previousCurrent.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? InputIndicatorPoint{
+                          .x =
+                              previousCurrent.end.x -
+                              previousCurrent.control2.x,
+                          .y =
+                              previousCurrent.end.y -
+                              previousCurrent.control2.y,
+                      }
+                    : InputIndicatorPoint{
+                          .x =
+                              previousCurrent.end.x -
+                              previousCurrent.start.x,
+                          .y =
+                              previousCurrent.end.y -
+                              previousCurrent.start.y,
+                      };
+            const auto outgoingCurrent =
+                commandCurrent.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? InputIndicatorPoint{
+                          .x =
+                              commandCurrent.control1.x -
+                              commandCurrent.start.x,
+                          .y =
+                              commandCurrent.control1.y -
+                              commandCurrent.start.y,
+                      }
+                    : InputIndicatorPoint{
+                          .x =
+                              commandCurrent.end.x -
+                              commandCurrent.start.x,
+                          .y =
+                              commandCurrent.end.y -
+                              commandCurrent.start.y,
+                      };
+            const auto legacyCosine =
+                tangentCosine(
+                    incomingLegacy, outgoingLegacy
+                );
+            const auto currentCosine =
+                tangentCosine(
+                    incomingCurrent, outgoingCurrent
+                );
+            if (legacyCosine >= 0.0) {
+              QVERIFY2(
+                  currentCosine >= legacyCosine - 0.12,
+                  qPrintable(
+                      QStringLiteral(
+                          "frame=%1 part=%2 join=%3 tangent legacy=%4 current=%5"
+                      )
+                          .arg(static_cast<int>(frame))
+                          .arg(
+                              part ==
+                                      InputIndicatorCatArtworkPart::Near
+                                  ? QStringLiteral("near")
+                                  : QStringLiteral("far")
+                          )
+                          .arg(static_cast<qulonglong>(index))
+                          .arg(legacyCosine)
+                          .arg(currentCosine)
+                  )
+              );
+            }
+          }
+        };
+    checkCommands(
+        artwork.near,
+        InputIndicatorCatArtworkPart::Near
+    );
+    checkCommands(
+        artwork.far,
+        InputIndicatorCatArtworkPart::Far
+    );
+    checkTangents(
+        artwork.near,
+        InputIndicatorCatArtworkPart::Near
+    );
+    checkTangents(
+        artwork.far,
+        InputIndicatorCatArtworkPart::Far
+    );
+
+    const auto transformFarPoint =
+        [&](InputIndicatorPoint point) {
+          return inputIndicatorCatArtworkPoint(
+              pose,
+              point,
+              tail,
+              startle,
+              InputIndicatorCatArtworkPart::Far,
+              true,
+              1,
+              0
+          );
+        };
+    const auto roundedBeforeJoin =
+        transformFarPoint({
+            .x = artwork.far[4].x3,
+            .y = artwork.far[4].y3,
+        });
+    const auto roundedJoin =
+        transformFarPoint({
+            .x = artwork.far[5].x1,
+            .y = artwork.far[5].y1,
+        });
+    const auto roundedAfterJoin =
+        transformFarPoint({
+            .x = artwork.far[6].x1,
+            .y = artwork.far[6].y1,
+        });
+    QCOMPARE(
+        roundedJoin.x, artwork.far[5].x1
+    );
+    QCOMPARE(
+        roundedJoin.y, artwork.far[5].y1
+    );
+    QCOMPARE(
+        roundedAfterJoin.x, artwork.far[6].x1
+    );
+    QCOMPARE(
+        roundedAfterJoin.y, artwork.far[6].y1
+    );
+    const InputIndicatorPoint incoming{
+        .x = roundedJoin.x - roundedBeforeJoin.x,
+        .y = roundedJoin.y - roundedBeforeJoin.y,
+    };
+    const InputIndicatorPoint outgoing{
+        .x = roundedAfterJoin.x - roundedJoin.x,
+        .y = roundedAfterJoin.y - roundedJoin.y,
+    };
+    QVERIFY(incoming.x < 0);
+    QVERIFY(outgoing.x < 0);
+    QVERIFY(
+        incoming.x * outgoing.x +
+            incoming.y * outgoing.y >
+        0
+    );
+
+    QVERIFY(nearChanged);
+    QVERIFY(farChanged);
+    qInfo()
+        << "cat-idle-near-ear-inset"
+        << static_cast<int>(frame)
+        << nearEarInset;
+    QVERIFY(nearEarInset >= 0.30);
+    qInfo()
+        << "cat-idle-far-face"
+        << static_cast<int>(frame)
+        << farRawMaximumX
+        << farRoundedMaximumX
+        << farRawMinimumPoint.x
+        << farRawMinimumPoint.y
+        << farRoundedMinimumPoint.x
+        << farRoundedMinimumPoint.y;
+    QVERIFY2(
+        farRawMaximumX - farRoundedMaximumX >= 0.55,
+        qPrintable(
+            QStringLiteral("%1: far x reduction %2")
+                .arg(static_cast<int>(frame))
+                .arg(
+                    farRawMaximumX -
+                    farRoundedMaximumX
+                )
+        )
+    );
+    QVERIFY2(
+        std::abs(
+            farRoundedMinimumY - farRawMinimumY
+        ) <= 1e-9,
+        qPrintable(
+            QStringLiteral("%1: far paw y delta %2")
+                .arg(static_cast<int>(frame))
+                .arg(
+                    farRoundedMinimumY -
+                    farRawMinimumY
+                )
+        )
+    );
+  }
+}
+
+void InputIndicatorGeometryTests::catMovingFacePathsStayPointEquivalent()
+{
+  const struct
+  {
+    InputIndicatorMotionState state;
+    double phase;
+    InputIndicatorCatArtworkFrame frame;
+  } poses[] = {
+      {InputIndicatorMotionState::Walk, 0.0, InputIndicatorCatArtworkFrame::WalkReach},
+      {InputIndicatorMotionState::Walk, 0.34, InputIndicatorCatArtworkFrame::WalkPass},
+      {InputIndicatorMotionState::Walk, 0.67, InputIndicatorCatArtworkFrame::WalkPush},
+      {InputIndicatorMotionState::Run, 0.0, InputIndicatorCatArtworkFrame::RunCoil},
+      {InputIndicatorMotionState::Run, 0.34, InputIndicatorCatArtworkFrame::RunAir},
+      {InputIndicatorMotionState::Run, 0.67, InputIndicatorCatArtworkFrame::RunLand},
+  };
+  const InputIndicatorCatIdleTailFrame tail{
+      .motion = InputIndicatorCatIdleTailMotion::RelaxedSway,
+      .progress = 0.6,
+      .active = true,
+  };
+  const InputIndicatorCatStartleFrame startle{
+      .active = true,
+      .progress = 0.42,
+      .recoilOffsetX = -0.2,
+      .horizontalScale = 0.96,
+      .dorsalLift = 0.7,
+      .haloScale = 1.04,
+      .haloAlpha = 0.08,
+  };
+  const bool facings[] = {true, false};
+  const double headings[] = {
+      0, M_PI / 4, M_PI / 2, 3 * M_PI / 4,
+      M_PI, 5 * M_PI / 4, 3 * M_PI / 2, 7 * M_PI / 4,
+  };
+  for (const auto &testPose : poses) {
+    const auto pose = inputIndicatorCatPose(
+        testPose.state, testPose.phase, false
+    );
+    QCOMPARE(pose.artworkFrame, testPose.frame);
+    const auto artwork =
+        macInputIndicatorCatArtwork(pose.artworkFrame);
+    for (const bool facesRight : facings) {
+      for (const auto heading : headings) {
+        for (const auto part : {
+                 InputIndicatorCatArtworkPart::Near,
+                 InputIndicatorCatArtworkPart::Far}) {
+          const auto &commands =
+              part == InputIndicatorCatArtworkPart::Near
+                  ? artwork.near
+                  : artwork.far;
+          for (const auto &command : commands) {
+            if (command.type ==
+                MacInputIndicatorCatPathCommandType::Close) {
+              continue;
+            }
+            const std::array<InputIndicatorPoint, 3> points{
+                InputIndicatorPoint{
+                    .x = command.x1, .y = command.y1},
+                InputIndicatorPoint{
+                    .x = command.x2, .y = command.y2},
+                InputIndicatorPoint{
+                    .x = command.x3, .y = command.y3},
+            };
+            const auto count =
+                command.type ==
+                        MacInputIndicatorCatPathCommandType::Cubic
+                    ? 3
+                    : 1;
+            for (int index = 0; index < count; ++index) {
+              const auto point =
+                  points[static_cast<size_t>(index)];
+              const bool nearPart =
+                  part == InputIndicatorCatArtworkPart::Near;
+              const auto legacy = legacyCatArtworkPoint(
+                  pose,
+                  point,
+                  tail,
+                  nearPart,
+                  startle,
+                  facesRight,
+                  1,
+                  heading
+              );
+              const auto current =
+                  inputIndicatorCatArtworkPoint(
+                      pose,
+                      point,
+                      tail,
+                      startle,
+                      part,
+                      facesRight,
+                      1,
+                      heading
+                  );
+              QVERIFY2(
+                  std::abs(current.x - legacy.x) <= 1e-12,
+                  qPrintable(
+                      QStringLiteral(
+                          "frame=%1 actual=%2 part=%3 facing=%4 heading=%5 point=(%6,%7) x legacy=%8 current=%9"
+                      )
+                          .arg(static_cast<int>(testPose.frame))
+                          .arg(static_cast<int>(pose.artworkFrame))
+                          .arg(
+                              part ==
+                                      InputIndicatorCatArtworkPart::Near
+                                  ? QStringLiteral("near")
+                                  : QStringLiteral("far")
+                          )
+                          .arg(facesRight)
+                          .arg(heading)
+                          .arg(point.x)
+                          .arg(point.y)
+                          .arg(legacy.x)
+                          .arg(current.x)
+                  )
+              );
+              QVERIFY2(
+                  std::abs(current.y - legacy.y) <= 1e-12,
+                  qPrintable(
+                      QStringLiteral(
+                          "frame=%1 actual=%2 part=%3 facing=%4 heading=%5 point=(%6,%7) y legacy=%8 current=%9"
+                      )
+                          .arg(static_cast<int>(testPose.frame))
+                          .arg(static_cast<int>(pose.artworkFrame))
+                          .arg(
+                              part ==
+                                      InputIndicatorCatArtworkPart::Near
+                                  ? QStringLiteral("near")
+                                  : QStringLiteral("far")
+                          )
+                          .arg(facesRight)
+                          .arg(heading)
+                          .arg(point.x)
+                          .arg(point.y)
+                          .arg(legacy.y)
+                          .arg(current.y)
+                  )
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+void InputIndicatorGeometryTests::catIdleFarFaceRasterSoftensAtFiveX()
+{
+  const InputIndicatorCatArtworkFrame frames[] = {
+      InputIndicatorCatArtworkFrame::IdleRise,
+      InputIndicatorCatArtworkFrame::IdleNeutral,
+      InputIndicatorCatArtworkFrame::IdleFall,
+  };
+  const bool facings[] = {true, false};
+  const InputIndicatorCatIdleTailFrame tail;
+  constexpr int pixelScale = 5;
+  constexpr double idleScale = 5.0;
+  for (const auto frame : frames) {
+    const auto phase =
+        frame == InputIndicatorCatArtworkFrame::IdleRise
+            ? 0.25
+            : frame == InputIndicatorCatArtworkFrame::IdleFall
+                  ? 0.75
+                  : 0.0;
+    const auto pose = inputIndicatorCatPose(
+        InputIndicatorMotionState::Idle, phase, false
+    );
+    for (const auto facesRight : facings) {
+      const auto heading = facesRight ? 0.0 : M_PI;
+      NSBitmapImageRep *raw = catPartMask(
+          pose,
+          tail,
+          pixelScale,
+          idleScale,
+          false,
+          facesRight,
+          heading,
+          true
+      );
+      NSBitmapImageRep *rounded = catPartMask(
+          pose,
+          tail,
+          pixelScale,
+          idleScale,
+          false,
+          facesRight,
+          heading,
+          false
+      );
+      QVERIFY(raw);
+      QVERIFY(rounded);
+      const auto rawBounds = bitmapAlphaBounds(raw);
+      const auto roundedBounds =
+          bitmapAlphaBounds(rounded);
+      QVERIFY(rawBounds.width > 0);
+      QVERIFY(roundedBounds.width > 0);
+      const auto rawHeadBounds =
+          bitmapAlphaBoundsOnFacingHalf(
+              raw, rawBounds, facesRight
+          );
+      const auto roundedHeadBounds =
+          bitmapAlphaBoundsOnFacingHalf(
+              rounded, rawBounds, facesRight
+          );
+      QVERIFY(rawHeadBounds.width > 0);
+      QVERIFY(roundedHeadBounds.width > 0);
+      qInfo()
+          << "cat-idle-far-raster"
+          << static_cast<int>(frame)
+          << facesRight
+          << rawBounds.x
+          << rawBounds.y
+          << rawBounds.width
+          << rawBounds.height
+          << roundedBounds.x
+          << roundedBounds.y
+          << roundedBounds.width
+          << roundedBounds.height
+          << rawHeadBounds.y
+          << rawHeadBounds.height
+          << roundedHeadBounds.y
+          << roundedHeadBounds.height;
+      if (facesRight) {
+        const auto rawTip =
+            rawBounds.x + rawBounds.width;
+        const auto roundedTip =
+            roundedBounds.x + roundedBounds.width;
+        QVERIFY2(
+            rawTip - roundedTip >= 2.0,
+            qPrintable(
+                QStringLiteral("%1 right tip reduction %2")
+                    .arg(static_cast<int>(frame))
+                    .arg(rawTip - roundedTip)
+            )
+        );
+      } else {
+        QVERIFY2(
+            roundedBounds.x - rawBounds.x >= 2.0,
+            qPrintable(
+                QStringLiteral("%1 left tip reduction %2")
+                    .arg(static_cast<int>(frame))
+                    .arg(roundedBounds.x - rawBounds.x)
+            )
+        );
+      }
+      QCOMPARE(roundedBounds.y, rawBounds.y);
+      QCOMPARE(roundedBounds.height, rawBounds.height);
+      [raw release];
+      [rounded release];
+    }
+  }
 }
 
 void InputIndicatorGeometryTests::catArtworkMetricsMatchApprovedSource()

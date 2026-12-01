@@ -296,83 +296,30 @@ void drawCompanionHalo(
 }
 
 NSBezierPath *catArtworkPath(
-    std::span<const MacInputIndicatorCatPathCommand> commands,
-    const InputIndicatorCatStartleFrame &startleFrame,
-    bool facesRight,
-    double facingScaleX,
-    double bodyHeadingRadians
-)
-{
-  NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed =
-      [&startleFrame, facesRight, facingScaleX,
-       bodyHeadingRadians](double x, double y) {
-        const auto startlePoint =
-            inputIndicatorCatStartlePoint(
-                {.x = x, .y = y},
-                startleFrame,
-                false
-            );
-        return inputIndicatorCatBodyPoint(
-            startlePoint,
-            facesRight,
-            facingScaleX,
-            bodyHeadingRadians
-        );
-      };
-  for (const auto &command : commands) {
-    switch (command.type) {
-    case MacInputIndicatorCatPathCommandType::Move: {
-      const auto point =
-          deformed(command.x1, command.y1);
-      [path moveToPoint:NSMakePoint(point.x, point.y)];
-      break;
-    }
-    case MacInputIndicatorCatPathCommandType::Line: {
-      const auto point =
-          deformed(command.x1, command.y1);
-      [path lineToPoint:NSMakePoint(point.x, point.y)];
-      break;
-    }
-    case MacInputIndicatorCatPathCommandType::Cubic: {
-      const auto control1 =
-          deformed(command.x1, command.y1);
-      const auto control2 =
-          deformed(command.x2, command.y2);
-      const auto point =
-          deformed(command.x3, command.y3);
-      [path curveToPoint:NSMakePoint(point.x, point.y)
-          controlPoint1:NSMakePoint(control1.x, control1.y)
-          controlPoint2:NSMakePoint(control2.x, control2.y)];
-      break;
-    }
-    case MacInputIndicatorCatPathCommandType::Close:
-      [path closePath];
-      break;
-    }
-  }
-  return path;
-}
-
-NSBezierPath *catArtworkPath(
     const InputIndicatorCatPose &pose,
     std::span<const MacInputIndicatorCatPathCommand> commands,
     const InputIndicatorCatIdleTailFrame &tailFrame,
     const InputIndicatorCatStartleFrame &startleFrame,
+    InputIndicatorCatArtworkPart part,
     bool facesRight,
     double facingScaleX,
     double bodyHeadingRadians
 )
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed = [&pose, &tailFrame, &startleFrame, facesRight, facingScaleX,
+  const auto deformed = [&pose, &tailFrame, &startleFrame, part,
+                         facesRight, facingScaleX,
                          bodyHeadingRadians](double x, double y) {
-    const auto facePoint =
-        inputIndicatorCatRoundedFacePoint({.x = x, .y = y}, pose.headBounds, pose.innerLanguageBounds);
-    const auto torsoPoint = inputIndicatorCatTorsoPoint(pose, facePoint);
-    const auto tailPoint = inputIndicatorCatIdleTailPoint(torsoPoint, tailFrame);
-    const auto startlePoint = inputIndicatorCatStartlePoint(tailPoint, startleFrame, true);
-    return inputIndicatorCatBodyPoint(startlePoint, facesRight, facingScaleX, bodyHeadingRadians);
+    return inputIndicatorCatArtworkPoint(
+        pose,
+        {.x = x, .y = y},
+        tailFrame,
+        startleFrame,
+        part,
+        facesRight,
+        facingScaleX,
+        bodyHeadingRadians
+    );
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -436,8 +383,11 @@ void drawCat(
 
   NSBezierPath *far =
       catArtworkPath(
+          pose,
           artwork.far,
+          idleTailFrame,
           startleFrame,
+          InputIndicatorCatArtworkPart::Far,
           facesRight,
           facingScaleX,
           bodyHeadingRadians
@@ -447,6 +397,7 @@ void drawCat(
       artwork.near,
       idleTailFrame,
       startleFrame,
+      InputIndicatorCatArtworkPart::Near,
       facesRight,
       facingScaleX,
       bodyHeadingRadians
@@ -597,6 +548,7 @@ void drawLanguageGlyph(
         artwork.near,
         idleTailFrame,
         startleFrame,
+        InputIndicatorCatArtworkPart::Near,
         facesRight,
         facingScaleX,
         bodyHeadingRadians

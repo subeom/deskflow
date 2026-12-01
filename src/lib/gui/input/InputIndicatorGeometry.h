@@ -212,6 +212,12 @@ enum class InputIndicatorCatArtworkFrame
   RunLand
 };
 
+enum class InputIndicatorCatArtworkPart
+{
+  Far,
+  Near
+};
+
 struct InputIndicatorMotionPose
 {
   double bodyBob = 0;
@@ -328,6 +334,22 @@ InputIndicatorPoint inputIndicatorCatTorsoPoint(
 
 InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
     InputIndicatorPoint point, const InputIndicatorRect &headBounds, const InputIndicatorRect &languageBounds
+);
+InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
+    InputIndicatorPoint point,
+    const InputIndicatorCatPose &pose,
+    InputIndicatorCatArtworkPart part =
+        InputIndicatorCatArtworkPart::Near
+);
+InputIndicatorPoint inputIndicatorCatArtworkPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleTailFrame &tailFrame,
+    const InputIndicatorCatStartleFrame &startleFrame,
+    InputIndicatorCatArtworkPart part,
+    bool facesRight,
+    double facingScaleX,
+    double bodyHeadingRadians
 );
 
 InputIndicatorCatIdleTailMotionState
