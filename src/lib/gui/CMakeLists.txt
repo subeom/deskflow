@@ -400,6 +400,7 @@ target_sources(${target} PRIVATE
 # advapi32 and the keychain in the Security framework
 if(WIN32)
   target_link_libraries(${target} PUBLIC advapi32)
+  target_link_libraries(${target} PUBLIC app)
 elseif(APPLE)
   find_library(lib_Security Security REQUIRED)
   find_library(lib_CoreFoundation CoreFoundation REQUIRED)

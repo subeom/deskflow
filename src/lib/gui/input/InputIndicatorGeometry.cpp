@@ -562,7 +562,7 @@ InputIndicatorMotionPose inputIndicatorMotionPose(
     return {};
   }
   const auto angle =
-      std::clamp(phase, 0.0, 1.0) * 2.0 * M_PI;
+      std::clamp(phase, 0.0, 1.0) * 2.0 * kPi;
   const auto sinPhase = std::sin(angle);
   switch (state) {
   case InputIndicatorMotionState::Idle:
@@ -594,7 +594,7 @@ inputIndicatorCompanionMotionPose(
   }
   const double phase =
       std::clamp(motionPhase, 0.0, 1.0);
-  const double angle = phase * 2.0 * M_PI;
+  const double angle = phase * 2.0 * kPi;
   const double wave = std::sin(angle);
   const double stride = std::sin(angle);
   if (companion == InputIndicatorCompanion::Cat) {
@@ -685,9 +685,9 @@ InputIndicatorCatPose inputIndicatorCatPose(
   switch (state) {
   case InputIndicatorMotionState::Idle:
     artworkFrame =
-        std::sin(phase * 2.0 * M_PI) > 0.34
+        std::sin(phase * 2.0 * kPi) > 0.34
             ? InputIndicatorCatArtworkFrame::IdleRise
-            : std::sin(phase * 2.0 * M_PI) < -0.34
+            : std::sin(phase * 2.0 * kPi) < -0.34
                   ? InputIndicatorCatArtworkFrame::IdleFall
                   : InputIndicatorCatArtworkFrame::IdleNeutral;
     break;
@@ -2437,7 +2437,7 @@ InputIndicatorTailPose inputIndicatorCatTailPose(
   velocityX = std::clamp(velocityX, -8.0, 8.0);
   straightness = std::clamp(straightness, 0.0, 1.0);
   const double curl = 1.0 - straightness;
-  const double angle = phase * 2.0 * M_PI;
+  const double angle = phase * 2.0 * kPi;
   const double middleSway =
       reducedMotion
           ? 0
@@ -2445,7 +2445,7 @@ InputIndicatorTailPose inputIndicatorCatTailPose(
   const double tipSway =
       reducedMotion
           ? 0
-          : std::sin((phase - 0.18) * 2.0 * M_PI) *
+          : std::sin((phase - 0.18) * 2.0 * kPi) *
                 (0.2 + curl * 0.6);
   const double inertia =
       reducedMotion
