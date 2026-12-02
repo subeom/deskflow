@@ -21,6 +21,15 @@ create_test(
 )
 target_include_directories(StartupPolicyTests PRIVATE "${CMAKE_SOURCE_DIR}/src/lib/gui")
 
+create_test(
+  NAME StartupRegistrationTests
+  DEPENDS gui
+  LIBS server ${gui_server_libs}
+  SOURCE StartupRegistrationTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
+)
+target_include_directories(StartupRegistrationTests PRIVATE "${CMAKE_SOURCE_DIR}/src/lib/gui")
+
 if(APPLE)
   create_test(
     NAME InputIndicatorSettingsTests
