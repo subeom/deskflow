@@ -1478,6 +1478,21 @@ Do you want to connect to the server?
     </message>
 </context>
 <context>
+    <name>MAC_APPLICATION_MENU</name>
+    <message>
+        <source>About %1</source>
+        <translation>%1 정보</translation>
+    </message>
+    <message>
+        <source>Preferences...</source>
+        <translation>환경설정...</translation>
+    </message>
+    <message>
+        <source>Quit %1</source>
+        <translation>%1 종료</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>This computer&apos;s name:</source>
@@ -2974,6 +2989,92 @@ Enabling this setting will disable the server config GUI.</source>
     <message>
         <source>Check now</source>
         <translation>지금 확인</translation>
+    </message>
+</context>
+<context>
+    <name>StartupCard</name>
+    <message>
+        <source>Opens Deskflow automatically when you sign in.</source>
+        <translation>로그인할 때 Deskflow를 자동으로 엽니다.</translation>
+    </message>
+    <message>
+        <source>This build does not expose a login item adapter.</source>
+        <translation>이 빌드에서는 로그인 항목 어댑터를 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Startup</source>
+        <translation>시작</translation>
+    </message>
+    <message>
+        <source>Start Deskflow at login</source>
+        <translation>로그인할 때 Deskflow 시작</translation>
+    </message>
+    <message>
+        <source>Resume previous Server or Client mode when Deskflow starts</source>
+        <translation>Deskflow 시작 시 이전 Server 또는 Client 모드 재개</translation>
+    </message>
+    <message>
+        <source>Uses the last Server or Client mode and its saved settings.</source>
+        <translation>마지막 Server 또는 Client 모드와 저장된 설정을 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Login Items settings could not be opened.</source>
+        <translation>로그인 항목 설정을 열 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Startup setting</source>
+        <translation>시작 설정</translation>
+    </message>
+    <message>
+        <source>Open Login Items settings</source>
+        <translation>로그인 항목 설정 열기</translation>
+    </message>
+</context>
+<context>
+    <name>StartupRegistration</name>
+    <message>
+        <source>Deskflow could not change its login item at %1: %2</source>
+        <translation>Deskflow 로그인 항목(%1)을 변경할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>Approve Deskflow in System Settings &gt; General &gt; Login Items &amp; Extensions.</source>
+        <translation>시스템 설정 &gt; 일반 &gt; 로그인 항목 및 확장에서 Deskflow를 승인하세요.</translation>
+    </message>
+    <message>
+        <source>This build cannot register Deskflow as a login item.</source>
+        <translation>이 빌드에서는 Deskflow를 로그인 항목으로 등록할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Deskflow could not change its login item.</source>
+        <translation>Deskflow 로그인 항목을 변경할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Deskflow could not change its login item: %1</source>
+        <translation>Deskflow 로그인 항목을 변경할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>unknown macOS error</source>
+        <translation>알 수 없는 macOS 오류</translation>
+    </message>
+    <message>
+        <source>Deskflow could not read its login item: %1</source>
+        <translation>Deskflow 로그인 항목을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Deskflow could not create the login item folder: %1</source>
+        <translation>로그인 항목 폴더를 만들 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Deskflow could not access its login item: %1</source>
+        <translation>Deskflow 로그인 항목에 접근할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>registry format error</source>
+        <translation>레지스트리 형식 오류</translation>
+    </message>
+    <message>
+        <source>registry access error</source>
+        <translation>레지스트리 접근 오류</translation>
     </message>
 </context>
 <context>

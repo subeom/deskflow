@@ -42,5 +42,9 @@ public:
 std::shared_ptr<StartupRegistration> createStartupRegistration();
 
 bool shouldResumeSharingAtStartup(bool previousCoreRan, bool resumeEnabled);
+QString loginItemApprovalMessage();
+QString loginItemUnsupportedMessage();
+QString loginItemChangeError(const QString &reason = {});
+QString loginItemUnknownErrorMessage();
 
 } // namespace deskflow::gui::startup

@@ -25,32 +25,23 @@ namespace {
 
 StartupRegistrationStatus unsupported()
 {
-  return {
-      StartupRegistrationState::Unsupported,
-      QCoreApplication::translate("StartupRegistration", "This build cannot register Deskflow as a login item.")
-  };
+  return {StartupRegistrationState::Unsupported, loginItemUnsupportedMessage()};
 }
 
 StartupRegistrationStatus failedWithException(NSException *exception)
 {
   auto reason = exception.reason ? QString::fromUtf8(exception.reason.UTF8String) : QString();
   if (reason.isEmpty())
-    reason = QCoreApplication::translate("StartupRegistration", "unknown macOS error");
-  return {
-      StartupRegistrationState::Failed,
-      QCoreApplication::translate("StartupRegistration", "Deskflow could not change its login item: %1").arg(reason)
-  };
+    reason = loginItemUnknownErrorMessage();
+  return {StartupRegistrationState::Failed, loginItemChangeError(reason)};
 }
 
 StartupRegistrationStatus failedWithError(NSError *error)
 {
   auto reason = error.localizedDescription ? QString::fromUtf8(error.localizedDescription.UTF8String) : QString();
   if (reason.isEmpty())
-    reason = QCoreApplication::translate("StartupRegistration", "unknown macOS error");
-  return {
-      StartupRegistrationState::Failed,
-      QCoreApplication::translate("StartupRegistration", "Deskflow could not change its login item: %1").arg(reason)
-  };
+    reason = loginItemUnknownErrorMessage();
+  return {StartupRegistrationState::Failed, loginItemChangeError(reason)};
 }
 
 StartupRegistrationStatus fromNativeStatus(SMAppServiceStatus status)
@@ -61,12 +52,7 @@ StartupRegistrationStatus fromNativeStatus(SMAppServiceStatus status)
   case SMAppServiceStatusEnabled:
     return {StartupRegistrationState::Enabled, {}};
   case SMAppServiceStatusRequiresApproval:
-    return {
-        StartupRegistrationState::RequiresApproval,
-        QCoreApplication::translate(
-            "StartupRegistration", "Approve Deskflow in System Settings > General > Login Items & Extensions."
-        )
-    };
+    return {StartupRegistrationState::RequiresApproval, loginItemApprovalMessage()};
   case SMAppServiceStatusNotFound:
     return unsupported();
   }

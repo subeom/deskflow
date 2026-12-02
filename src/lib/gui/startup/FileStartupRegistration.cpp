@@ -47,9 +47,7 @@ StartupRegistrationStatus FileStartupRegistration::status() const
 
   const auto expected = expectedContents();
   if (expected.isEmpty())
-    return failed(
-        QCoreApplication::translate("StartupRegistration", "This build cannot register Deskflow as a login item.")
-    );
+    return failed(loginItemUnsupportedMessage());
 
   QFile file(destination);
   if (!file.open(QIODevice::ReadOnly)) {
@@ -118,9 +116,7 @@ StartupRegistrationStatus FileStartupRegistration::writeRegistration() const
   const auto destination = path();
   const auto contents = expectedContents();
   if (contents.isEmpty())
-    return failed(
-        QCoreApplication::translate("StartupRegistration", "This build cannot register Deskflow as a login item.")
-    );
+    return failed(loginItemUnsupportedMessage());
 
   const auto directory = QFileInfo(destination).absolutePath();
   if (!QDir().mkpath(directory)) {

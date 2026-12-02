@@ -132,9 +132,30 @@ This section contains options used by the GUI it will begin with `[gui]`
 | shownFirstConnectedMessage     | `true` or `false` | When `true` GUI has shown the user the message for connecting the first time [default: false] |
 | shownServerFirstStartMessage   | `true` or `false` | When `true` GUI has shown the user the Deskflow server is now running message [default: false] |
 | shownVerionInTitle             | `true` or `false` | When `true` GUI will include the version in the window title [default: false] |
-| startCoreWithGui               | `true` or `false` | When true the Core will be started with the GUI. It is set to the Core's state on exit. |
+| resumeSharingAtStartup         | `true` or `false` | When true, a GUI start resumes the Core only if `startCoreWithGui` says that sharing was active last time. The saved `coreMode`, client address, tunnel and server configuration select how it resumes [default: true] |
+| startCoreWithGui               | `true` or `false` | Whether the Core was active when the GUI last ran. A new GUI start starts it only when `resumeSharingAtStartup` is also true. |
 | textSize                       | `90`, `100`, `115`, `130` or `150` | The size of the text of the look `deskflow`, in percent of the size that the OS has [default: 100] |
 | updateCheckUrl                 | URL               | The URL to use when checking for a new version number, it should return a version [default: https://api.deskflow.org/version]|
+
+#### Startup login and previous sharing mode
+
+The *Startup* card in **Settings > General** has two independent switches:
+
+- *Start Deskflow at login* changes only the per-user login registration. Enabling it does not launch another Deskflow
+  process now. macOS 13 and newer uses `SMAppService`; macOS 12 uses
+  `~/Library/LaunchAgents/org.deskflow.deskflow.plist`. Windows uses
+  `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, and Linux uses
+  `$XDG_CONFIG_HOME/autostart/org.deskflow.deskflow.desktop` or
+  `~/.config/autostart/org.deskflow.deskflow.desktop` when `XDG_CONFIG_HOME` is unset or relative. Each adapter writes
+  only its own per-user entry.
+- *Resume previous Server or Client mode when Deskflow starts* controls whether an application start uses the existing
+  `startCoreWithGui` last-run state. When both settings are true, Deskflow calls its existing Core startup path with the
+  saved `coreMode`, client address, tunnel and server configuration. It does not store a second mode or address. The
+  switch is on by default for compatibility with existing configurations.
+
+On macOS, registration can require approval. Keep the switch on and approve Deskflow in **System Settings > General >
+Login Items & Extensions**. The settings page opens that panel when requested. A failed or unsupported operation keeps
+the previous checked state and shows the error instead of reporting success.
 
 On macOS, the input source indicator reads no field value or typed text. It reports `A` only for the exact Apple ABC
 input source ID and `한` only for the exact Apple Korean 2-set input source ID. Enabling the setting only arms the

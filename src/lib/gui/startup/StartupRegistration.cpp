@@ -6,6 +6,8 @@
 
 #include "StartupRegistration.h"
 
+#include <QCoreApplication>
+
 namespace deskflow::gui::startup {
 
 bool StartupRegistrationStatus::enabledForUi() const
@@ -22,6 +24,30 @@ bool StartupRegistrationStatus::successful() const
 bool shouldResumeSharingAtStartup(bool previousCoreRan, bool resumeEnabled)
 {
   return previousCoreRan && resumeEnabled;
+}
+
+QString loginItemApprovalMessage()
+{
+  return QCoreApplication::translate(
+      "StartupRegistration", "Approve Deskflow in System Settings > General > Login Items & Extensions."
+  );
+}
+
+QString loginItemUnsupportedMessage()
+{
+  return QCoreApplication::translate("StartupRegistration", "This build cannot register Deskflow as a login item.");
+}
+
+QString loginItemChangeError(const QString &reason)
+{
+  if (reason.isEmpty())
+    return QCoreApplication::translate("StartupRegistration", "Deskflow could not change its login item.");
+  return QCoreApplication::translate("StartupRegistration", "Deskflow could not change its login item: %1").arg(reason);
+}
+
+QString loginItemUnknownErrorMessage()
+{
+  return QCoreApplication::translate("StartupRegistration", "unknown macOS error");
 }
 
 } // namespace deskflow::gui::startup

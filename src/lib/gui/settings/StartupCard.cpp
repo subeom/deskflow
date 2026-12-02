@@ -42,12 +42,10 @@ QString warningMessage(const StartupRegistrationStatus &status)
   if (!status.message.isEmpty())
     return status.message;
   if (status.state == deskflow::gui::startup::StartupRegistrationState::RequiresApproval)
-    return QCoreApplication::translate(
-        "StartupCard", "Approve Deskflow in System Settings > General > Login Items & Extensions."
-    );
+    return deskflow::gui::startup::loginItemApprovalMessage();
   if (status.state == deskflow::gui::startup::StartupRegistrationState::Unsupported)
-    return QCoreApplication::translate("StartupCard", "This build cannot register Deskflow as a login item.");
-  return QCoreApplication::translate("StartupCard", "Deskflow could not change its login item.");
+    return deskflow::gui::startup::loginItemUnsupportedMessage();
+  return deskflow::gui::startup::loginItemChangeError();
 }
 
 } // namespace

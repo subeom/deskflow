@@ -107,6 +107,11 @@
 using namespace deskflow::gui;
 
 #ifdef Q_OS_MACOS
+[[maybe_unused]] constexpr auto kMacApplicationAboutText = QT_TRANSLATE_NOOP("MAC_APPLICATION_MENU", "About %1");
+[[maybe_unused]] constexpr auto kMacApplicationPreferencesText =
+    QT_TRANSLATE_NOOP("MAC_APPLICATION_MENU", "Preferences...");
+[[maybe_unused]] constexpr auto kMacApplicationQuitText = QT_TRANSLATE_NOOP("MAC_APPLICATION_MENU", "Quit %1");
+
 bool inputIndicatorUsesAccessoryPolicy()
 {
   return deskflow::gui::input::prefersAccessoryPolicy(
