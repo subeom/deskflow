@@ -295,6 +295,36 @@ void drawCompanionHalo(
   [halo release];
 }
 
+InputIndicatorPoint catPoseTransitionArtworkPoint(
+    const InputIndicatorCatPose &pose, InputIndicatorPoint sourcePoint, const InputIndicatorCatIdleTailFrame &tailFrame,
+    const InputIndicatorCatStartleFrame &startleFrame, InputIndicatorCatArtworkPart part, bool facesRight,
+    double facingScaleX, double bodyHeadingRadians, const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame, bool idleEndpoint
+)
+{
+  const auto artworkPoint = inputIndicatorCatArtworkPoint(
+      pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians, lookBackFrame
+  );
+  const auto endpointPoint = inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
+  const auto sourceOffset =
+      inputIndicatorCatPoseTransitionMicroOffset(pose, sourcePoint, transitionFrame.micro, idleEndpoint);
+  if (std::abs(sourceOffset.x) <= 1e-9 && std::abs(sourceOffset.y) <= 1e-9) {
+    return endpointPoint;
+  }
+  const auto transformedBase = inputIndicatorCatBodyPoint(sourcePoint, facesRight, facingScaleX, bodyHeadingRadians);
+  const auto transformedOffset = inputIndicatorCatBodyPoint(
+      {
+          .x = sourcePoint.x + sourceOffset.x,
+          .y = sourcePoint.y + sourceOffset.y,
+      },
+      facesRight, facingScaleX, bodyHeadingRadians
+  );
+  return {
+      .x = endpointPoint.x + transformedOffset.x - transformedBase.x,
+      .y = endpointPoint.y + transformedOffset.y - transformedBase.y,
+  };
+}
+
 NSBezierPath *catArtworkPath(
     const InputIndicatorCatPose &pose, std::span<const MacInputIndicatorCatPathCommand> commands,
     const InputIndicatorCatIdleTailFrame &tailFrame, const InputIndicatorCatStartleFrame &startleFrame,
@@ -306,11 +336,18 @@ NSBezierPath *catArtworkPath(
   NSBezierPath *path = [NSBezierPath bezierPath];
   const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, transitionFrame, idleEndpoint, part,
                          facesRight, facingScaleX, bodyHeadingRadians](double x, double y) {
-    const auto point = inputIndicatorCatArtworkPoint(
-        pose, {.x = x, .y = y}, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians,
-        lookBackFrame
-    );
-    return transitionFrame ? inputIndicatorCatPoseTransitionPoint(point, *transitionFrame, idleEndpoint) : point;
+    const InputIndicatorPoint sourcePoint{
+        .x = x,
+        .y = y,
+    };
+    return transitionFrame ? catPoseTransitionArtworkPoint(
+                                 pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX,
+                                 bodyHeadingRadians, lookBackFrame, *transitionFrame, idleEndpoint
+                             )
+                           : inputIndicatorCatArtworkPoint(
+                                 pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX,
+                                 bodyHeadingRadians, lookBackFrame
+                             );
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -359,11 +396,10 @@ InputIndicatorPoint catPoseTransitionGlyphCenter(
         .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
         .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
     };
-    const auto artworkPoint = inputIndicatorCatArtworkPoint(
+    return catPoseTransitionArtworkPoint(
         pose, center, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
-        bodyHeadingRadians, transitionLookBack
+        bodyHeadingRadians, transitionLookBack, transitionFrame, idleEndpoint
     );
-    return inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
   };
   const auto movingCenter = transformedCenter(movingPose, false);
   const auto idleCenter = transformedCenter(idlePose, true);
@@ -811,6 +847,14 @@ void drawLanguageGlyph(
 @property(nonatomic) NSInteger catPoseTransitionMovingState;
 @property(nonatomic) double catPoseTransitionMovingPhase;
 @property(nonatomic) BOOL catPoseTransitionTargetIdle;
+@property(nonatomic) BOOL catPoseTransitionMicroActive;
+@property(nonatomic) double catPoseTransitionMicroCanonicalProgress;
+@property(nonatomic) double catPoseTransitionMicroLocalProgress;
+@property(nonatomic) double catPoseTransitionMicroPawHaunch;
+@property(nonatomic) double catPoseTransitionMicroUpperTurn;
+@property(nonatomic) double catPoseTransitionMicroHeadAlign;
+@property(nonatomic) NSInteger catPoseTransitionMicroQuarter;
+@property(nonatomic) NSInteger catPoseTransitionMicroSubphase;
 @property(nonatomic) BOOL catStartleActive;
 @property(nonatomic) BOOL catStartlePending;
 @property(nonatomic) NSInteger catStartleLatestSource;
@@ -904,6 +948,16 @@ void drawLanguageGlyph(
       .movingState = static_cast<deskflow::gui::input::InputIndicatorMotionState>(self.catPoseTransitionMovingState),
       .movingPhase = self.catPoseTransitionMovingPhase,
       .targetIdle = static_cast<bool>(self.catPoseTransitionTargetIdle),
+      .micro = {
+          .canonicalProgress = self.catPoseTransitionMicroCanonicalProgress,
+          .localProgress = self.catPoseTransitionMicroLocalProgress,
+          .pawHaunch = self.catPoseTransitionMicroPawHaunch,
+          .upperTurn = self.catPoseTransitionMicroUpperTurn,
+          .headAlign = self.catPoseTransitionMicroHeadAlign,
+          .quarter = static_cast<unsigned char>(self.catPoseTransitionMicroQuarter),
+          .subphase = static_cast<unsigned char>(self.catPoseTransitionMicroSubphase),
+          .active = static_cast<bool>(self.catPoseTransitionMicroActive),
+      },
   };
   const auto alpha = deskflow::gui::input::
       macInputIndicatorRenderAlpha(
@@ -1415,6 +1469,14 @@ bool MacInputIndicatorPanel::show(
   );
   m_impl->view.catPoseTransitionMovingPhase = 0;
   m_impl->view.catPoseTransitionTargetIdle = m_impl->motionState == InputIndicatorMotionState::Idle ? YES : NO;
+  m_impl->view.catPoseTransitionMicroActive = NO;
+  m_impl->view.catPoseTransitionMicroCanonicalProgress = 0;
+  m_impl->view.catPoseTransitionMicroLocalProgress = 0;
+  m_impl->view.catPoseTransitionMicroPawHaunch = 0;
+  m_impl->view.catPoseTransitionMicroUpperTurn = 0;
+  m_impl->view.catPoseTransitionMicroHeadAlign = 0;
+  m_impl->view.catPoseTransitionMicroQuarter = 0;
+  m_impl->view.catPoseTransitionMicroSubphase = 0;
   m_impl->view.catStartleActive = NO;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
@@ -1913,6 +1975,16 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       m_impl->view.catPoseTransitionMovingState != static_cast<NSInteger>(poseTransitionFrame.movingState) ||
       std::abs(m_impl->view.catPoseTransitionMovingPhase - poseTransitionFrame.movingPhase) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catPoseTransitionTargetIdle) != poseTransitionFrame.targetIdle ||
+      static_cast<bool>(m_impl->view.catPoseTransitionMicroActive) != poseTransitionFrame.micro.active ||
+      std::abs(m_impl->view.catPoseTransitionMicroCanonicalProgress - poseTransitionFrame.micro.canonicalProgress) >
+          kRedrawTolerance ||
+      std::abs(m_impl->view.catPoseTransitionMicroLocalProgress - poseTransitionFrame.micro.localProgress) >
+          kRedrawTolerance ||
+      std::abs(m_impl->view.catPoseTransitionMicroPawHaunch - poseTransitionFrame.micro.pawHaunch) > kRedrawTolerance ||
+      std::abs(m_impl->view.catPoseTransitionMicroUpperTurn - poseTransitionFrame.micro.upperTurn) > kRedrawTolerance ||
+      std::abs(m_impl->view.catPoseTransitionMicroHeadAlign - poseTransitionFrame.micro.headAlign) > kRedrawTolerance ||
+      m_impl->view.catPoseTransitionMicroQuarter != static_cast<NSInteger>(poseTransitionFrame.micro.quarter) ||
+      m_impl->view.catPoseTransitionMicroSubphase != static_cast<NSInteger>(poseTransitionFrame.micro.subphase) ||
       m_impl->view.facesRight != facingPose.facesRight ||
       std::abs(m_impl->view.facingScaleX - facingPose.horizontalScale) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catStartleActive) != startleStep.frame.active ||
@@ -1965,6 +2037,14 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
   m_impl->view.catPoseTransitionMovingState = static_cast<NSInteger>(poseTransitionFrame.movingState);
   m_impl->view.catPoseTransitionMovingPhase = poseTransitionFrame.movingPhase;
   m_impl->view.catPoseTransitionTargetIdle = poseTransitionFrame.targetIdle ? YES : NO;
+  m_impl->view.catPoseTransitionMicroActive = poseTransitionFrame.micro.active ? YES : NO;
+  m_impl->view.catPoseTransitionMicroCanonicalProgress = poseTransitionFrame.micro.canonicalProgress;
+  m_impl->view.catPoseTransitionMicroLocalProgress = poseTransitionFrame.micro.localProgress;
+  m_impl->view.catPoseTransitionMicroPawHaunch = poseTransitionFrame.micro.pawHaunch;
+  m_impl->view.catPoseTransitionMicroUpperTurn = poseTransitionFrame.micro.upperTurn;
+  m_impl->view.catPoseTransitionMicroHeadAlign = poseTransitionFrame.micro.headAlign;
+  m_impl->view.catPoseTransitionMicroQuarter = static_cast<NSInteger>(poseTransitionFrame.micro.quarter);
+  m_impl->view.catPoseTransitionMicroSubphase = static_cast<NSInteger>(poseTransitionFrame.micro.subphase);
   m_impl->view.facesRight = facingPose.facesRight;
   m_impl->view.facingScaleX =
       facingPose.horizontalScale;
@@ -2073,6 +2153,14 @@ void MacInputIndicatorPanel::hide()
   );
   m_impl->view.catPoseTransitionMovingPhase = 0;
   m_impl->view.catPoseTransitionTargetIdle = m_impl->motionState == InputIndicatorMotionState::Idle ? YES : NO;
+  m_impl->view.catPoseTransitionMicroActive = NO;
+  m_impl->view.catPoseTransitionMicroCanonicalProgress = 0;
+  m_impl->view.catPoseTransitionMicroLocalProgress = 0;
+  m_impl->view.catPoseTransitionMicroPawHaunch = 0;
+  m_impl->view.catPoseTransitionMicroUpperTurn = 0;
+  m_impl->view.catPoseTransitionMicroHeadAlign = 0;
+  m_impl->view.catPoseTransitionMicroQuarter = 0;
+  m_impl->view.catPoseTransitionMicroSubphase = 0;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
       static_cast<NSInteger>(

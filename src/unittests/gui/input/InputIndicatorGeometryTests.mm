@@ -178,6 +178,36 @@ double contrastRatio(
   );
 }
 
+InputIndicatorPoint catPoseTransitionArtworkPoint(
+    const InputIndicatorCatPose &pose, InputIndicatorPoint sourcePoint, const InputIndicatorCatIdleTailFrame &tailFrame,
+    const InputIndicatorCatStartleFrame &startleFrame, InputIndicatorCatArtworkPart part, bool facesRight,
+    double facingScaleX, double bodyHeadingRadians, const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame, bool idleEndpoint
+)
+{
+  const auto artworkPoint = inputIndicatorCatArtworkPoint(
+      pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians, lookBackFrame
+  );
+  const auto endpointPoint = inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
+  const auto sourceOffset =
+      inputIndicatorCatPoseTransitionMicroOffset(pose, sourcePoint, transitionFrame.micro, idleEndpoint);
+  if (std::abs(sourceOffset.x) <= 1e-9 && std::abs(sourceOffset.y) <= 1e-9) {
+    return endpointPoint;
+  }
+  const auto transformedBase = inputIndicatorCatBodyPoint(sourcePoint, facesRight, facingScaleX, bodyHeadingRadians);
+  const auto transformedOffset = inputIndicatorCatBodyPoint(
+      {
+          .x = sourcePoint.x + sourceOffset.x,
+          .y = sourcePoint.y + sourceOffset.y,
+      },
+      facesRight, facingScaleX, bodyHeadingRadians
+  );
+  return {
+      .x = endpointPoint.x + transformedOffset.x - transformedBase.x,
+      .y = endpointPoint.y + transformedOffset.y - transformedBase.y,
+  };
+}
+
 NSBezierPath *artworkPath(
     std::span<const MacInputIndicatorCatPathCommand> commands,
     const InputIndicatorCatStartleFrame &startleFrame = {},
@@ -249,11 +279,18 @@ NSBezierPath *artworkPath(
   NSBezierPath *path = [NSBezierPath bezierPath];
   const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, part, facesRight, facingScaleX,
                          bodyHeadingRadians, transitionFrame, idleEndpoint](double x, double y) {
-    const auto point = inputIndicatorCatArtworkPoint(
-        pose, {.x = x, .y = y}, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians,
-        lookBackFrame
-    );
-    return transitionFrame ? inputIndicatorCatPoseTransitionPoint(point, *transitionFrame, idleEndpoint) : point;
+    const InputIndicatorPoint sourcePoint{
+        .x = x,
+        .y = y,
+    };
+    return transitionFrame ? catPoseTransitionArtworkPoint(
+                                 pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX,
+                                 bodyHeadingRadians, lookBackFrame, *transitionFrame, idleEndpoint
+                             )
+                           : inputIndicatorCatArtworkPoint(
+                                 pose, sourcePoint, tailFrame, startleFrame, part, facesRight, facingScaleX,
+                                 bodyHeadingRadians, lookBackFrame
+                             );
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -302,11 +339,10 @@ InputIndicatorPoint catPoseTransitionGlyphCenter(
         .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
         .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
     };
-    const auto artworkPoint = inputIndicatorCatArtworkPoint(
+    return catPoseTransitionArtworkPoint(
         pose, center, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
-        bodyHeadingRadians, lookBack
+        bodyHeadingRadians, lookBack, transitionFrame, idleEndpoint
     );
-    return inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
   };
   const auto movingCenter = transformedCenter(movingPose, false);
   const auto idleCenter = transformedCenter(idlePose, true);
@@ -14147,6 +14183,27 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
   const auto source = deskflow::input::InputIndicatorSource::LatinABC;
   const auto bodyColor = macInputIndicatorBodyColor(source, InputIndicatorTone::Automatic);
   constexpr int padding = 4;
+  for (const double sample : {0.0625, 0.125, 0.1875}) {
+    const auto step = transitionStepAtSample(sample, true);
+    auto withoutMicro = step.frame;
+    withoutMicro.micro = {};
+    NSBitmapImageRep *withMicro = catBodyBitmap(
+        idlePose, idleArtwork, tail, true, 5, padding, false, {}, 0, true, 1, false, source, bodyColor, 1, {},
+        step.frame
+    );
+    NSBitmapImageRep *base = catBodyBitmap(
+        idlePose, idleArtwork, tail, true, 5, padding, false, {}, 0, true, 1, false, source, bodyColor, 1, {},
+        withoutMicro
+    );
+    QVERIFY(withMicro);
+    QVERIFY(base);
+    QVERIFY2(
+        bitmapChangedPixels(base, withMicro) > 0,
+        qPrintable(QStringLiteral("micro sample %1 did not change raster").arg(sample))
+    );
+    [withMicro release];
+    [base release];
+  }
   int rasterCases = 0;
   for (const auto &movingInput : movingInputs) {
     const auto movingPose = inputIndicatorCatPose(movingInput.state, movingInput.phase, false);
@@ -14469,6 +14526,14 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
   QVERIFY(view);
   NSWindow *const window = view.window;
   QVERIFY(window);
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroActive"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroCanonicalProgress"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroPawHaunch"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroUpperTurn"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroHeadAlign"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroLocalProgress"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroQuarter"));
+  QVERIFY(class_getProperty([view class], "catPoseTransitionMicroSubphase"));
   const auto origin = [window] {
     return InputIndicatorPoint{
         .x = window.frame.origin.x,
@@ -14497,10 +14562,15 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
   const double coordinateTolerance = 0.5 * std::sqrt(2.0);
   InputIndicatorPoint previousOrigin = origin();
   bool sawMovingTransition = false;
+  bool sawMicroMotion = false;
   bool sawReversal = false;
   bool completed = false;
   bool previousTargetIdle = true;
   double previousWeight = 1.0;
+  double previousMicroCanonical = 0;
+  double previousMicroPawHaunch = 0;
+  double previousMicroUpperTurn = 0;
+  double previousMicroHeadAlign = 0;
   for (int tick = 0; tick < 100; ++tick) {
     now += std::chrono::milliseconds(8);
     const auto step = panel.move(options.position);
@@ -14515,6 +14585,17 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
     const bool active = [[view valueForKey:@"catPoseTransitionActive"] boolValue];
     const bool targetIdle = [[view valueForKey:@"catPoseTransitionTargetIdle"] boolValue];
     const double weight = [[view valueForKey:@"catPoseTransitionIdleWeight"] doubleValue];
+    const bool microActive = [[view valueForKey:@"catPoseTransitionMicroActive"] boolValue];
+    const double microCanonical = [[view valueForKey:@"catPoseTransitionMicroCanonicalProgress"] doubleValue];
+    const double microLocal = [[view valueForKey:@"catPoseTransitionMicroLocalProgress"] doubleValue];
+    const double microPawHaunch = [[view valueForKey:@"catPoseTransitionMicroPawHaunch"] doubleValue];
+    const double microUpperTurn = [[view valueForKey:@"catPoseTransitionMicroUpperTurn"] doubleValue];
+    const double microHeadAlign = [[view valueForKey:@"catPoseTransitionMicroHeadAlign"] doubleValue];
+    QVERIFY(std::isfinite(microCanonical));
+    QVERIFY(std::isfinite(microLocal));
+    QVERIFY(std::isfinite(microPawHaunch));
+    QVERIFY(std::isfinite(microUpperTurn));
+    QVERIFY(std::isfinite(microHeadAlign));
     const auto currentOrigin = origin();
     const double originStep = std::hypot(currentOrigin.x - previousOrigin.x, currentOrigin.y - previousOrigin.y);
     QVERIFY(originStep <= maximumStep + coordinateTolerance);
@@ -14529,15 +14610,27 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
         QVERIFY(![[view valueForKey:@"catIdleTailActive"] boolValue]);
         QVERIFY(![[view valueForKey:@"catIdleLookBackActive"] boolValue]);
       }
+      if (microActive) {
+        sawMicroMotion = true;
+        QVERIFY(std::abs(microPawHaunch) > 1e-9 || std::abs(microUpperTurn) > 1e-9 || std::abs(microHeadAlign) > 1e-9);
+      }
     }
     if (!previousTargetIdle && targetIdle) {
       sawReversal = true;
       QVERIFY(active);
       QVERIFY(std::abs(weight - previousWeight) < 0.05);
+      QVERIFY(std::abs(microCanonical - previousMicroCanonical) < 0.10);
+      QVERIFY(std::abs(microPawHaunch - previousMicroPawHaunch) < 0.50);
+      QVERIFY(std::abs(microUpperTurn - previousMicroUpperTurn) < 0.50);
+      QVERIFY(std::abs(microHeadAlign - previousMicroHeadAlign) < 0.50);
     }
     if (sawReversal && targetIdle && !active) {
       completed = true;
       QCOMPARE(weight, 1.0);
+      QVERIFY(!microActive);
+      QCOMPARE(microPawHaunch, 0.0);
+      QCOMPARE(microUpperTurn, 0.0);
+      QCOMPARE(microHeadAlign, 0.0);
       QCOMPARE(step.frameIntervalMilliseconds, 75);
       QVERIFY(originStep <= coordinateTolerance);
       break;
@@ -14545,7 +14638,12 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
     previousOrigin = currentOrigin;
     previousTargetIdle = targetIdle;
     previousWeight = weight;
+    previousMicroCanonical = microCanonical;
+    previousMicroPawHaunch = microPawHaunch;
+    previousMicroUpperTurn = microUpperTurn;
+    previousMicroHeadAlign = microHeadAlign;
   }
+  QVERIFY(sawMicroMotion);
   QVERIFY(sawMovingTransition);
   QVERIFY(sawReversal);
   QVERIFY(completed);
@@ -14562,6 +14660,10 @@ void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
   QCOMPARE(catPanelView(), view);
   QCOMPARE(view.window, window);
   QVERIFY(![[view valueForKey:@"catPoseTransitionActive"] boolValue]);
+  QVERIFY(![[view valueForKey:@"catPoseTransitionMicroActive"] boolValue]);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionMicroPawHaunch"] doubleValue], 0.0);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionMicroUpperTurn"] doubleValue], 0.0);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionMicroHeadAlign"] doubleValue], 0.0);
   QCOMPARE([[view valueForKey:@"catPoseTransitionIdleWeight"] doubleValue], 0.0);
   QVERIFY(![[view valueForKey:@"catPoseTransitionTargetIdle"] boolValue]);
   QVERIFY([[view valueForKey:@"catStartleActive"] boolValue]);
