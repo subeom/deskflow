@@ -291,6 +291,8 @@ if (poseTransitionFrame.active &&
   [silhouette setLineWidth:0.55];
   [silhouette setLineJoinStyle:NSLineJoinStyleRound];
   [silhouette stroke];
+  [silhouette stroke];
+  [silhouette stroke];
   [farFill setFill];
   [movingFar fill];
   [idleFar fill];
@@ -313,6 +315,8 @@ if (transitionFrame.active && !movingEndpoint && !idleEndpoint && includeStroke)
   [[NSColor blackColor] setStroke];
   [outline setLineWidth:0.55];
   [outline setLineJoinStyle:NSLineJoinStyleRound];
+  [outline stroke];
+  [outline stroke];
   [outline stroke];
 }
 ```

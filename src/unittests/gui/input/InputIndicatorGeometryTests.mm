@@ -673,7 +673,17 @@ NSBitmapImageRep *catBodyBitmap(
                            alpha:bodyAlpha]
           : [NSColor blackColor];
   [bodyFill setFill];
-  if (includeStroke && (!transitionFrame.active || movingEndpoint || idleEndpoint)) {
+  if (includeStroke && transitionFrame.active && !movingEndpoint && !idleEndpoint) {
+    NSBezierPath *outline = [NSBezierPath bezierPath];
+    [outline appendBezierPath:far];
+    [outline appendBezierPath:near];
+    [[NSColor blackColor] setStroke];
+    [outline setLineWidth:0.55];
+    [outline setLineJoinStyle:NSLineJoinStyleRound];
+    [outline stroke];
+    [outline stroke];
+    [outline stroke];
+  } else if (includeStroke && (!transitionFrame.active || movingEndpoint || idleEndpoint)) {
     [[NSColor blackColor] setStroke];
     [near setLineWidth:0.55];
     [far setLineWidth:0.55];
@@ -1192,6 +1202,131 @@ int bitmapChangedPixels(
     }
   }
   return changed;
+}
+
+struct CatOutlineMetrics
+{
+  double p10Alpha = 0;
+  double thicknessRatio = 0;
+  int connectedComponents = 0;
+};
+
+int bitmapBoundaryPixels(NSBitmapImageRep *bitmap)
+{
+  int count = 0;
+  for (NSInteger y = 1; y < bitmap.pixelsHigh - 1; ++y) {
+    for (NSInteger x = 1; x < bitmap.pixelsWide - 1; ++x) {
+      if ([bitmap colorAtX:x y:y].alphaComponent <= 0.02) {
+        continue;
+      }
+      bool boundary = false;
+      for (NSInteger dy = -1; dy <= 1 && !boundary; ++dy) {
+        for (NSInteger dx = -1; dx <= 1; ++dx) {
+          if ([bitmap colorAtX:x + dx y:y + dy].alphaComponent <= 0.02) {
+            boundary = true;
+            break;
+          }
+        }
+      }
+      if (boundary) {
+        ++count;
+      }
+    }
+  }
+  return count;
+}
+
+int bitmapConnectedComponents(NSBitmapImageRep *bitmap)
+{
+  std::vector<unsigned char> visited(static_cast<size_t>(bitmap.pixelsWide * bitmap.pixelsHigh));
+  int components = 0;
+  const auto offset = [bitmap](NSInteger x, NSInteger y) { return static_cast<size_t>(y * bitmap.pixelsWide + x); };
+  for (NSInteger y = 0; y < bitmap.pixelsHigh; ++y) {
+    for (NSInteger x = 0; x < bitmap.pixelsWide; ++x) {
+      if (visited[offset(x, y)] || [bitmap colorAtX:x y:y].alphaComponent <= 0.02) {
+        continue;
+      }
+      ++components;
+      std::vector<InputIndicatorPoint> pending{{
+          static_cast<double>(x),
+          static_cast<double>(y),
+      }};
+      visited[offset(x, y)] = 1;
+      while (!pending.empty()) {
+        const auto point = pending.back();
+        pending.pop_back();
+        const NSInteger px = static_cast<NSInteger>(point.x);
+        const NSInteger py = static_cast<NSInteger>(point.y);
+        for (NSInteger dy = -1; dy <= 1; ++dy) {
+          for (NSInteger dx = -1; dx <= 1; ++dx) {
+            const NSInteger nx = px + dx;
+            const NSInteger ny = py + dy;
+            if (nx < 0 || ny < 0 || nx >= bitmap.pixelsWide || ny >= bitmap.pixelsHigh || visited[offset(nx, ny)] ||
+                [bitmap colorAtX:nx y:ny].alphaComponent <= 0.02) {
+              continue;
+            }
+            visited[offset(nx, ny)] = 1;
+            pending.push_back({
+                static_cast<double>(nx),
+                static_cast<double>(ny),
+            });
+          }
+        }
+      }
+    }
+  }
+  return components;
+}
+
+CatOutlineMetrics catOutlineMetrics(NSBitmapImageRep *filled, NSBitmapImageRep *stroked)
+{
+  if (!filled || !stroked || filled.pixelsWide != stroked.pixelsWide || filled.pixelsHigh != stroked.pixelsHigh) {
+    qFatal("outline comparison requires equal bitmaps");
+  }
+  std::vector<double> outlineAlpha;
+  for (NSInteger y = 0; y < filled.pixelsHigh; ++y) {
+    for (NSInteger x = 0; x < filled.pixelsWide; ++x) {
+      const NSColor *before = [filled colorAtX:x y:y];
+      const NSColor *after = [stroked colorAtX:x y:y];
+      const double colorDelta =
+          std::abs(before.redComponent * before.alphaComponent - after.redComponent * after.alphaComponent) +
+          std::abs(before.greenComponent * before.alphaComponent - after.greenComponent * after.alphaComponent) +
+          std::abs(before.blueComponent * before.alphaComponent - after.blueComponent * after.alphaComponent);
+      if (colorDelta > 0.02 || std::abs(before.alphaComponent - after.alphaComponent) > 0.02) {
+        outlineAlpha.push_back(after.alphaComponent);
+      }
+    }
+  }
+  std::sort(outlineAlpha.begin(), outlineAlpha.end());
+  const int boundary = bitmapBoundaryPixels(filled);
+  return {
+      .p10Alpha = outlineAlpha.empty() ? 0 : outlineAlpha[static_cast<size_t>(outlineAlpha.size() * 0.10)],
+      .thicknessRatio = boundary > 0 ? static_cast<double>(outlineAlpha.size()) / boundary : 0,
+      .connectedComponents = bitmapConnectedComponents(filled),
+  };
+}
+
+constexpr std::array<double, 14> kCatTransitionReviewSamples{
+    0.0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 1.0,
+};
+
+InputIndicatorCatPoseTransitionStep transitionStepAtSample(
+    double progress, bool movingToIdle, InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk,
+    double movingPhase = 0.25
+)
+{
+  const auto initial = inputIndicatorCatPoseTransitionAdvance(
+      inputIndicatorCatPoseTransitionInitialState(), movingToIdle ? movingState : InputIndicatorMotionState::Idle,
+      movingToIdle ? movingPhase : 0, 0, false
+  );
+  const auto started = inputIndicatorCatPoseTransitionAdvance(
+      initial.state, movingToIdle ? InputIndicatorMotionState::Idle : movingState, movingToIdle ? 0 : movingPhase, 0,
+      false
+  );
+  return inputIndicatorCatPoseTransitionAdvance(
+      started.state, movingToIdle ? InputIndicatorMotionState::Idle : movingState, movingToIdle ? 0 : movingPhase,
+      progress * kInputIndicatorCatPoseTransitionDurationMilliseconds, false
+  );
 }
 
 int bitmapPremultipliedColorDifferencePixels(
@@ -13981,6 +14116,80 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
     }
   }
   QCOMPARE(rasterCases, 24);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionKeepsStrongOutlineAtEveryFrame()
+{
+  const auto movingPose = inputIndicatorCatPose(InputIndicatorMotionState::Walk, 0.25, false);
+  const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+  const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+  const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+  const InputIndicatorCatIdleTailFrame tail;
+  const auto source = deskflow::input::InputIndicatorSource::LatinABC;
+  const auto bodyColor = macInputIndicatorBodyColor(source, InputIndicatorTone::Automatic);
+  int cases = 0;
+  for (const bool movingToIdle : {true, false}) {
+    for (const int scale : {1, 5}) {
+      const auto movingEndpoint = transitionStepAtSample(movingToIdle ? 0.0 : 1.0, movingToIdle);
+      const auto idleEndpoint = transitionStepAtSample(movingToIdle ? 1.0 : 0.0, movingToIdle);
+      const auto render = [&](const auto &step, bool includeStroke) {
+        const bool moving = step.frame.idleWeight <= 1e-9;
+        const auto &pose = moving ? movingPose : idlePose;
+        const auto &artwork = moving ? movingArtwork : idleArtwork;
+        return catBodyBitmap(
+            pose, artwork, tail, true, scale, 4, includeStroke, {}, 0, true, 1, false, source, bodyColor, 1, {},
+            step.frame
+        );
+      };
+      NSBitmapImageRep *movingFill = render(movingEndpoint, false);
+      NSBitmapImageRep *movingStroke = render(movingEndpoint, true);
+      NSBitmapImageRep *idleFill = render(idleEndpoint, false);
+      NSBitmapImageRep *idleStroke = render(idleEndpoint, true);
+      QVERIFY(movingFill);
+      QVERIFY(movingStroke);
+      QVERIFY(idleFill);
+      QVERIFY(idleStroke);
+      const auto movingMetrics = catOutlineMetrics(movingFill, movingStroke);
+      const auto idleMetrics = catOutlineMetrics(idleFill, idleStroke);
+      const double minimumP10 = std::min(movingMetrics.p10Alpha, idleMetrics.p10Alpha);
+      const double minimumThickness = std::min(movingMetrics.thicknessRatio, idleMetrics.thicknessRatio);
+      const double maximumThickness = std::max(movingMetrics.thicknessRatio, idleMetrics.thicknessRatio);
+      [movingFill release];
+      [movingStroke release];
+      [idleFill release];
+      [idleStroke release];
+
+      for (const double sample : kCatTransitionReviewSamples) {
+        const auto step = transitionStepAtSample(sample, movingToIdle);
+        NSBitmapImageRep *fill = render(step, false);
+        NSBitmapImageRep *stroke = render(step, true);
+        QVERIFY(fill);
+        QVERIFY(stroke);
+        const auto metrics = catOutlineMetrics(fill, stroke);
+        const QString context = QStringLiteral(
+                                    "direction=%1 sample=%2 scale=%3 p10=%4 endpointP10=%5 thickness=%6 "
+                                    "endpointThickness=%7-%8 components=%9"
+        )
+                                    .arg(movingToIdle)
+                                    .arg(sample)
+                                    .arg(scale)
+                                    .arg(metrics.p10Alpha)
+                                    .arg(minimumP10)
+                                    .arg(metrics.thicknessRatio)
+                                    .arg(minimumThickness)
+                                    .arg(maximumThickness)
+                                    .arg(metrics.connectedComponents);
+        QVERIFY2(metrics.p10Alpha >= minimumP10 - 0.02, qPrintable(context));
+        QVERIFY2(metrics.thicknessRatio >= minimumThickness * 0.90, qPrintable(context));
+        QVERIFY2(metrics.thicknessRatio <= maximumThickness * 1.35, qPrintable(context));
+        QCOMPARE(metrics.connectedComponents, 1);
+        [fill release];
+        [stroke release];
+        ++cases;
+      }
+    }
+  }
+  QCOMPARE(cases, 56);
 }
 
 void InputIndicatorGeometryTests::catPoseTransitionKeepsGlyphInsideAndPanelAnchored()

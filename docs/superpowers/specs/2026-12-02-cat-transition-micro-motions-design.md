@@ -189,16 +189,19 @@ temporary loss of contour.
 For every active transition frame:
 
 1. build the complete Far/Near union and bridge at the current micro geometry;
-2. draw one combined silhouette edge pass with `opaqueEdge`, the existing
-   0.55 pt width, and round joins;
+2. draw one logical combined silhouette edge pass with `opaqueEdge`, the
+   existing 0.55 pt width, and round joins; the same path may be composited
+   repeatedly in the same layer when needed to recover endpoint antialias
+   opacity at 1x without widening the contour;
 3. paint the endpoint pieces/bridge into the same transparency layer over the
    edge pass.
 
 The order covers internal overlap edges with the union fills while leaving the
-outer boundary at endpoint-equivalent opacity and thickness. It does not stroke
-the moving and rear silhouettes independently. `opaqueEdge` is not multiplied
-by transition progress, idle weight, or source alpha before the body layer is
-composited; the only opacity remains the existing final body-layer alpha.
+outer boundary at endpoint-equivalent or stronger opacity and equivalent
+thickness. It does not stroke the moving and rear silhouettes independently
+or expand the path geometry. `opaqueEdge` is not multiplied by transition
+progress, idle weight, or source alpha before the body layer is composited; the
+only opacity remains the existing final body-layer alpha.
 
 Endpoint frames keep their existing `fillSilhouette` path. At active
 intermediate frames, the combined outline and union fill are painted as one

@@ -492,6 +492,12 @@ void drawCat(
       fillSilhouette(far, farFill, opaqueEdge);
       fillSilhouette(near, opaqueFill, opaqueEdge);
     } else {
+      [opaqueEdge setStroke];
+      [silhouette setLineWidth:0.55];
+      [silhouette setLineJoinStyle:NSLineJoinStyleRound];
+      [silhouette stroke];
+      [silhouette stroke];
+      [silhouette stroke];
       [farFill setFill];
       [movingFar fill];
       [idleFar fill];
