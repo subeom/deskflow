@@ -13859,6 +13859,124 @@ void InputIndicatorGeometryTests::catPoseTransitionReducedAndIdleMotionReset()
   QCOMPARE(freshIdle.frame.idleWeight, 1.0);
 }
 
+void InputIndicatorGeometryTests::catPoseTransitionMicroMotionsCoverEveryQuarter()
+{
+  constexpr std::array<double, 14> samples{
+      0.0, 0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.75, 1.0,
+  };
+  auto moving = inputIndicatorCatPoseTransitionAdvance(
+      inputIndicatorCatPoseTransitionInitialState(), InputIndicatorMotionState::Walk, 0.25, 0, false
+  );
+  auto transition = inputIndicatorCatPoseTransitionAdvance(moving.state, InputIndicatorMotionState::Idle, 0, 0, false);
+  const auto frameAt = [&transition](double sample) {
+    return inputIndicatorCatPoseTransitionAdvance(
+               transition.state, InputIndicatorMotionState::Idle, 0,
+               sample * kInputIndicatorCatPoseTransitionDurationMilliseconds, false
+    )
+        .frame;
+  };
+  std::set<unsigned int> phaseIds;
+  for (const double sample : samples) {
+    const auto frame = frameAt(sample);
+    const auto &micro = frame.micro;
+    QVERIFY(std::isfinite(micro.canonicalProgress));
+    QVERIFY(std::isfinite(micro.localProgress));
+    QVERIFY(std::isfinite(micro.pawHaunch));
+    QVERIFY(std::isfinite(micro.upperTurn));
+    QVERIFY(std::isfinite(micro.headAlign));
+    QVERIFY(std::abs(micro.canonicalProgress - sample) < 1e-9);
+
+    const bool peakSample = sample > 0 && sample < 0.75 && sample != 0.25 && sample != 0.5;
+    if (peakSample) {
+      QVERIFY(micro.active);
+      QVERIFY(micro.subphase >= 1);
+      phaseIds.insert(static_cast<unsigned int>(micro.quarter * 3 + micro.subphase));
+    } else {
+      QVERIFY(!micro.active);
+    }
+    if (sample == 0 || sample == 0.25 || sample == 0.5 || sample >= 0.75) {
+      QCOMPARE(micro.pawHaunch, 0.0);
+      QCOMPARE(micro.upperTurn, 0.0);
+      QCOMPARE(micro.headAlign, 0.0);
+    }
+  }
+  QCOMPARE(phaseIds.size(), 9U);
+
+  for (const double quarterStart : {0.0, 0.25, 0.5}) {
+    const auto paw = frameAt(quarterStart + 0.0625).micro;
+    const auto turn = frameAt(quarterStart + 0.125).micro;
+    const auto head = frameAt(quarterStart + 0.1875).micro;
+    QVERIFY(std::abs(paw.pawHaunch) > 0.20);
+    QCOMPARE(paw.upperTurn, 0.0);
+    QCOMPARE(paw.headAlign, 0.0);
+    QCOMPARE(turn.pawHaunch, 0.0);
+    QVERIFY(std::abs(turn.upperTurn) > 0.20);
+    QCOMPARE(turn.headAlign, 0.0);
+    QCOMPARE(head.pawHaunch, 0.0);
+    QCOMPARE(head.upperTurn, 0.0);
+    QVERIFY(std::abs(head.headAlign) > 0.20);
+  }
+
+  const auto forward = frameAt(0.375);
+  const auto interrupted = inputIndicatorCatPoseTransitionAdvance(
+      transition.state, InputIndicatorMotionState::Idle, 0,
+      0.375 * kInputIndicatorCatPoseTransitionDurationMilliseconds, false
+  );
+  const auto reverse = inputIndicatorCatPoseTransitionAdvance(
+                           interrupted.state, InputIndicatorMotionState::Walk, 0.25,
+                           0.375 * kInputIndicatorCatPoseTransitionDurationMilliseconds, false
+  )
+                           .frame;
+  QCOMPARE(reverse.idleWeight, forward.idleWeight);
+  QCOMPARE(reverse.micro.canonicalProgress, forward.micro.canonicalProgress);
+  QCOMPARE(reverse.micro.pawHaunch, forward.micro.pawHaunch);
+  QCOMPARE(reverse.micro.upperTurn, forward.micro.upperTurn);
+  QCOMPARE(reverse.micro.headAlign, forward.micro.headAlign);
+
+  for (const double weight : {
+           std::numeric_limits<double>::quiet_NaN(),
+           std::numeric_limits<double>::infinity(),
+           -0.5,
+           1.5,
+       }) {
+    const auto micro = inputIndicatorCatPoseTransitionMicroFrameForWeight(weight, true);
+    QVERIFY(std::isfinite(micro.canonicalProgress));
+    QVERIFY(std::isfinite(micro.localProgress));
+    QVERIFY(std::isfinite(micro.pawHaunch));
+    QVERIFY(std::isfinite(micro.upperTurn));
+    QVERIFY(std::isfinite(micro.headAlign));
+    QVERIFY(!micro.active);
+  }
+
+  constexpr double epsilon = 1e-5;
+  const auto smooth = [](double value) {
+    const double clamped = std::clamp(value, 0.0, 1.0);
+    return clamped * clamped * (3.0 - 2.0 * clamped);
+  };
+  for (const double boundary : {0.25, 0.5, 0.75}) {
+    const auto before = inputIndicatorCatPoseTransitionMicroFrameForWeight(smooth(boundary - epsilon), true);
+    const auto at = inputIndicatorCatPoseTransitionMicroFrameForWeight(smooth(boundary), true);
+    const auto after = inputIndicatorCatPoseTransitionMicroFrameForWeight(smooth(boundary + epsilon), true);
+    for (const double left : {
+             before.pawHaunch / epsilon,
+             before.upperTurn / epsilon,
+             before.headAlign / epsilon,
+         }) {
+      QVERIFY(std::abs(left) < 0.01);
+    }
+    for (const double right : {
+             after.pawHaunch / epsilon,
+             after.upperTurn / epsilon,
+             after.headAlign / epsilon,
+         }) {
+      QVERIFY(std::abs(right) < 0.01);
+    }
+    QCOMPARE(at.pawHaunch, 0.0);
+    QCOMPARE(at.upperTurn, 0.0);
+    QCOMPARE(at.headAlign, 0.0);
+  }
+}
+
 void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames()
 {
   const InputIndicatorPoint movingHead{

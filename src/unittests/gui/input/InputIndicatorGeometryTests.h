@@ -128,6 +128,7 @@ private Q_SLOTS:
   void catPoseTransitionReachesBothEndpoints();
   void catPoseTransitionReversesWithoutJump();
   void catPoseTransitionReducedAndIdleMotionReset();
+  void catPoseTransitionMicroMotionsCoverEveryQuarter();
   void catPoseTransitionHasDistinctIntermediateFrames();
   void catPoseTransitionKeepsStrongOutlineAtEveryFrame();
   void catPoseTransitionKeepsGlyphInsideAndPanelAnchored();

@@ -1317,6 +1317,60 @@ InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState
   return {};
 }
 
+constexpr double kInputIndicatorCatPoseMicroEnd = 0.75;
+
+double inputIndicatorCatPoseTransitionCanonicalProgress(double idleWeight)
+{
+  if (!std::isfinite(idleWeight)) {
+    return 0;
+  }
+  const double value = std::clamp(idleWeight, 0.0, 1.0);
+  if (value <= 0) {
+    return 0;
+  }
+  if (value >= 1) {
+    return 1;
+  }
+  const double progress = 0.5 - std::sin(std::asin(1.0 - 2.0 * value) / 3.0);
+  const double scaled = progress * 4.0;
+  const double nearestQuarter = std::round(scaled);
+  return std::abs(scaled - nearestQuarter) < 1e-12 ? nearestQuarter / 4.0 : progress;
+}
+
+double inputIndicatorCatPoseTransitionMicroPulse(double localProgress, double start)
+{
+  if (localProgress < start || localProgress > start + 0.5) {
+    return 0;
+  }
+  const double phase = (localProgress - start) / 0.5;
+  const double sine = std::sin(kPi * phase);
+  return sine * sine;
+}
+
+InputIndicatorCatPoseTransitionMicroFrame
+inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool transitionActive)
+{
+  InputIndicatorCatPoseTransitionMicroFrame frame;
+  frame.canonicalProgress = inputIndicatorCatPoseTransitionCanonicalProgress(idleWeight);
+  if (!transitionActive || !std::isfinite(idleWeight) || frame.canonicalProgress <= 0 ||
+      frame.canonicalProgress >= kInputIndicatorCatPoseMicroEnd) {
+    return frame;
+  }
+
+  constexpr double pawAmplitude[] = {0.78, -0.50, 0.30};
+  constexpr double turnAmplitude[] = {0.38, -0.62, 0.52};
+  constexpr double headAmplitude[] = {0.24, 0.48, -0.78};
+  frame.quarter = static_cast<unsigned char>(std::min<int>(2, static_cast<int>(frame.canonicalProgress * 4.0)));
+  frame.localProgress = frame.canonicalProgress * 4.0 - frame.quarter;
+  frame.subphase = static_cast<unsigned char>(std::min<int>(3, static_cast<int>(frame.localProgress * 4.0 + 1e-9)));
+  frame.pawHaunch = pawAmplitude[frame.quarter] * inputIndicatorCatPoseTransitionMicroPulse(frame.localProgress, 0.0);
+  frame.upperTurn = turnAmplitude[frame.quarter] * inputIndicatorCatPoseTransitionMicroPulse(frame.localProgress, 0.25);
+  frame.headAlign = headAmplitude[frame.quarter] * inputIndicatorCatPoseTransitionMicroPulse(frame.localProgress, 0.5);
+  frame.active =
+      std::abs(frame.pawHaunch) > 1e-9 || std::abs(frame.upperTurn) > 1e-9 || std::abs(frame.headAlign) > 1e-9;
+  return frame;
+}
+
 InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
     const InputIndicatorCatPoseTransitionState &state, InputIndicatorMotionState targetState, double targetMotionPhase,
     double nowMilliseconds, bool reducedMotion
@@ -1387,6 +1441,9 @@ InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
       .movingState = result.state.movingState,
       .movingPhase = result.state.movingPhase,
       .targetIdle = result.state.targetIdle,
+      .micro = inputIndicatorCatPoseTransitionMicroFrameForWeight(
+          std::clamp(result.state.idleWeight, 0.0, 1.0), result.state.active
+      ),
   };
   return result;
 }

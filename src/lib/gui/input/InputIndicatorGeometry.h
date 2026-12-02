@@ -183,6 +183,18 @@ struct InputIndicatorCatPoseTransitionState
   double movingPhase = 0;
 };
 
+struct InputIndicatorCatPoseTransitionMicroFrame
+{
+  double canonicalProgress = 0;
+  double localProgress = 0;
+  double pawHaunch = 0;
+  double upperTurn = 0;
+  double headAlign = 0;
+  unsigned char quarter = 0;
+  unsigned char subphase = 0;
+  bool active = false;
+};
+
 struct InputIndicatorCatPoseTransitionFrame
 {
   bool active = false;
@@ -191,6 +203,7 @@ struct InputIndicatorCatPoseTransitionFrame
   InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk;
   double movingPhase = 0;
   bool targetIdle = false;
+  InputIndicatorCatPoseTransitionMicroFrame micro;
 };
 
 struct InputIndicatorCatPoseTransitionStep
@@ -452,6 +465,9 @@ InputIndicatorPoint inputIndicatorCatIdleRearTailPoint(
 );
 
 InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState();
+
+InputIndicatorCatPoseTransitionMicroFrame
+inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool transitionActive);
 
 InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
     const InputIndicatorCatPoseTransitionState &state, InputIndicatorMotionState targetState, double targetMotionPhase,
