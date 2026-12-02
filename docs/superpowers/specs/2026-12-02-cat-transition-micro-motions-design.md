@@ -38,6 +38,8 @@ Preserve:
 - exact Walk/Run and rear-Idle artwork at 0% and 100%;
 - the current 75-100% path transform, silhouette, stroke, glyph, bridge, and
   timing;
+- the endpoint Cat edge opacity and 0.55 pt outline thickness at every
+  intermediate frame;
 - exact transition endpoints for both facings and all body headings;
 - 49 pt canvas, 7 pt cursor gap, 1.10 visual scale, and fixed panel size/origin;
 - upright, contained `A`/`한` glyphs and the existing source preference blend;
@@ -176,6 +178,31 @@ Far and Near contours use the same shared point helper. This preserves one
 union shape, avoids detached paws/head primitives, and does not introduce a
 second animation layer.
 
+## Continuous Outer Silhouette
+
+The existing intermediate renderer currently fills the moving, rear, and
+bridge pieces without a stroke. The denser motion must not inherit that
+temporary loss of contour.
+
+For every active transition frame:
+
+1. build the complete Far/Near union and bridge at the current micro geometry;
+2. draw one combined silhouette edge pass with `opaqueEdge`, the existing
+   0.55 pt width, and round joins;
+3. paint the endpoint pieces/bridge into the same transparency layer over the
+   edge pass.
+
+The order covers internal overlap edges with the union fills while leaving the
+outer boundary at endpoint-equivalent opacity and thickness. It does not stroke
+the moving and rear silhouettes independently. `opaqueEdge` is not multiplied
+by transition progress, idle weight, or source alpha before the body layer is
+composited; the only opacity remains the existing final body-layer alpha.
+
+Endpoint frames keep their existing `fillSilhouette` path. At active
+intermediate frames, the combined outline and union fill are painted as one
+visual contour so no transparent joint appears between the moving endpoint,
+rear endpoint, and bridge.
+
 ## Reversal and Lifecycle
 
 Because all micro amplitudes are a deterministic function of `idleWeight`, a
@@ -223,6 +250,11 @@ Raster/panel tests cover:
 - each of the nine new states changes visible paw/lower-body, upper-body, or
   head-region pixels, not only the existing global endpoint union;
 - `A` and `한` glyph containment for both facings and eight headings;
+- outer-edge alpha and effective thickness at or above the 0% and 100%
+  endpoint reference at all 14 progress points, in both directions, at 1x
+  and 5x;
+- a single connected near-body union with no transparent gap at the moving
+  body/bridge/rear join and no internal doubled outline;
 - 49 pt canvas containment and no panel origin/size/scale change;
 - 8 ms active cadence and existing 75 ms settled Idle cadence;
 - interruption, source startle, hide reset, and Reduced Motion;
