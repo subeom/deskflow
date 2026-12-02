@@ -13,6 +13,8 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 
+#include <algorithm>
+
 namespace deskflow::gui::startup {
 
 namespace {
@@ -210,13 +212,29 @@ bool macLaunchAgentPlistMatches(const QByteArray &contents, const QString &execu
          dictionary.value(QStringLiteral("LimitLoadToSessionType")).toString() == QStringLiteral("Aqua");
 }
 
-bool linuxAutostartDesktopMatches(const QByteArray &contents, const QString &executable)
+bool linuxAutostartDesktopMatches(const QByteArray &contents, const QString &executable, const QString &currentDesktop)
 {
   const auto command = desktopExecCommand(executable);
   if (!command)
     return false;
 
   const auto entries = desktopEntries(contents);
+  if (entries.value(QStringLiteral("Hidden")).compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0)
+    return false;
+
+  const auto desktops = currentDesktop.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+  const auto intersectsDesktop = [&desktops](const QString &value) {
+    const auto listed = value.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    return std::ranges::any_of(desktops, [&listed](const QString &desktop) {
+      return listed.contains(desktop, Qt::CaseInsensitive);
+    });
+  };
+  const auto onlyShown = entries.value(QStringLiteral("OnlyShowIn"));
+  if (!onlyShown.isEmpty() && !intersectsDesktop(onlyShown))
+    return false;
+  if (intersectsDesktop(entries.value(QStringLiteral("NotShowIn"))))
+    return false;
+
   return entries.value(QStringLiteral("Type")) == QStringLiteral("Application") &&
          entries.value(QStringLiteral("Version")) == QStringLiteral("1.0") &&
          entries.value(QStringLiteral("Name")) == QStringLiteral("Deskflow") &&

@@ -31,6 +31,8 @@ QByteArray makeMacLaunchAgentPlist(const QString &executable);
 QByteArray makeLinuxAutostartDesktop(const QString &executable);
 
 bool macLaunchAgentPlistMatches(const QByteArray &contents, const QString &executable);
-bool linuxAutostartDesktopMatches(const QByteArray &contents, const QString &executable);
+bool linuxAutostartDesktopMatches(
+    const QByteArray &contents, const QString &executable, const QString &currentDesktop = {}
+);
 
 } // namespace deskflow::gui::startup

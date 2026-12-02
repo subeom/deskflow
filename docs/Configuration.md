@@ -147,7 +147,8 @@ The *Startup* card in **Settings > General** has two independent switches:
   `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, and Linux uses
   `$XDG_CONFIG_HOME/autostart/org.deskflow.deskflow.desktop` or
   `~/.config/autostart/org.deskflow.deskflow.desktop` when `XDG_CONFIG_HOME` is unset or relative. Each adapter writes
-  only its own per-user entry.
+  only its own per-user entry. Sandboxed Flatpak and Snap builds report the login switch as unsupported because their
+  private configuration and executable paths are not visible to the host login session.
 - *Resume previous Server or Client mode when Deskflow starts* controls whether an application start uses the existing
   `startCoreWithGui` last-run state. When both settings are true, Deskflow calls its existing Core startup path with the
   saved `coreMode`, client address, tunnel and server configuration. It does not store a second mode or address. The

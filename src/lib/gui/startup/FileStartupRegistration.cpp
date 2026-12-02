@@ -108,7 +108,7 @@ bool FileStartupRegistration::contentsMatch(const QByteArray &contents) const
 {
   if (m_kind == FileStartupKind::LaunchAgent)
     return macLaunchAgentPlistMatches(contents, m_executable);
-  return linuxAutostartDesktopMatches(contents, m_executable);
+  return linuxAutostartDesktopMatches(contents, m_executable, qEnvironmentVariable("XDG_CURRENT_DESKTOP"));
 }
 
 StartupRegistrationStatus FileStartupRegistration::writeRegistration() const

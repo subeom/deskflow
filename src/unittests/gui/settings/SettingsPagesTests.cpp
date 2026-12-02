@@ -297,6 +297,13 @@ void SettingsPagesTests::pages_startupCardReadsActualRegistrationOnShowAndAfterC
   QVERIFY(login->isChecked());
   QVERIFY(fake->statusCalls > callsAfterBuild);
 
+  fake->current = {StartupRegistrationState::Failed, QStringLiteral("temporary read failure")};
+  pages.page(SettingsPages::generalId())->hide();
+  pages.page(SettingsPages::generalId())->show();
+  QCoreApplication::processEvents();
+  QVERIFY(login->isChecked());
+
+  fake->current = {StartupRegistrationState::Enabled, {}};
   login->setChecked(false);
   QCOMPARE(fake->requests.constLast(), false);
   QVERIFY(!login->isChecked());

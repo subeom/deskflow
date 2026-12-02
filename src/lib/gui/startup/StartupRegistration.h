@@ -42,6 +42,8 @@ public:
 std::shared_ptr<StartupRegistration> createStartupRegistration();
 
 bool shouldResumeSharingAtStartup(bool previousCoreRan, bool resumeEnabled);
+StartupRegistrationStatus
+combineMacStartupStatuses(const StartupRegistrationStatus &native, const StartupRegistrationStatus &legacy);
 QString loginItemApprovalMessage();
 QString loginItemUnsupportedMessage();
 QString loginItemChangeError(const QString &reason = {});

@@ -58,6 +58,29 @@ void StartupRegistrationTests::status_helpersPresentApprovalAsEnabled()
   QCOMPARE(failure.successful(), false);
 }
 
+void StartupRegistrationTests::macStatusCombinesNativeAndLegacyRegistration()
+{
+  using State = StartupRegistrationState;
+  const auto legacyEnabled = combineMacStartupStatuses(
+      StartupRegistrationStatus{State::Disabled, {}}, StartupRegistrationStatus{State::Enabled, {}}
+  );
+  QCOMPARE(legacyEnabled.state, State::Enabled);
+  const auto nativeApproval = combineMacStartupStatuses(
+      StartupRegistrationStatus{State::RequiresApproval, QStringLiteral("approve")},
+      StartupRegistrationStatus{State::Disabled, {}}
+  );
+  QCOMPARE(nativeApproval.state, State::RequiresApproval);
+  const auto legacyFailure = combineMacStartupStatuses(
+      StartupRegistrationStatus{State::Disabled, {}}, StartupRegistrationStatus{State::Failed, QStringLiteral("read")}
+  );
+  QCOMPARE(legacyFailure.state, State::Failed);
+  const auto unsupported = combineMacStartupStatuses(
+      StartupRegistrationStatus{State::Unsupported, QStringLiteral("native")},
+      StartupRegistrationStatus{State::Disabled, {}}
+  );
+  QCOMPARE(unsupported.state, State::Unsupported);
+}
+
 void StartupRegistrationTests::macPathsAndPlistUseTheExactApplication()
 {
   const auto home = QStringLiteral("/Users/example");
@@ -96,6 +119,19 @@ void StartupRegistrationTests::desktopExecQuotesOneSafeArgument()
   const auto desktop = makeLinuxAutostartDesktop(executable);
   QVERIFY(linuxAutostartDesktopMatches(desktop, executable));
   QVERIFY(!desktopExecCommand(QStringLiteral("bad\npath")).has_value());
+}
+
+void StartupRegistrationTests::desktopStatusHonorsHiddenAndDesktopConstraints()
+{
+  const auto executable = QStringLiteral("/opt/Deskflow/bin/Deskflow");
+  const auto active = makeLinuxAutostartDesktop(executable);
+  QVERIFY(linuxAutostartDesktopMatches(active, executable, QStringLiteral("GNOME")));
+  QVERIFY(!linuxAutostartDesktopMatches(active + "Hidden=true\n", executable, QStringLiteral("GNOME")));
+  QVERIFY(!linuxAutostartDesktopMatches(active + "NotShowIn=GNOME;\n", executable, QStringLiteral("GNOME")));
+  QVERIFY(!linuxAutostartDesktopMatches(active + "OnlyShowIn=KDE;\n", executable, QStringLiteral("GNOME")));
+  QVERIFY(linuxAutostartDesktopMatches(
+      active + "OnlyShowIn=GNOME;KDE;\n", executable, QStringLiteral("GNOME:GNOME-Classic")
+  ));
 }
 
 void StartupRegistrationTests::windowsRunCommandQuotesOneSafeArgument()

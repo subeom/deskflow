@@ -112,7 +112,10 @@ void StartupCard::changeLoginItem(bool enabled)
 
   const auto operation = m_registration->setEnabled(enabled);
   const auto actual = m_registration->status();
-  if (!operation.successful() || !actual.successful()) {
+  const bool actualAccepted =
+      actual.successful() ||
+      (!enabled && actual.state == deskflow::gui::startup::StartupRegistrationState::Unsupported);
+  if (!operation.successful() || !actualAccepted) {
     const auto &problem = operation.successful() ? actual : operation;
     applyStatus(problem, previous);
     showWarning(problem);
@@ -141,7 +144,10 @@ void StartupCard::applyStatus(
     const deskflow::gui::startup::StartupRegistrationStatus &status, std::optional<bool> checkedOverride
 )
 {
-  const bool checked = checkedOverride.value_or(status.enabledForUi());
+  const bool checked = checkedOverride.value_or(
+      status.state == deskflow::gui::startup::StartupRegistrationState::Failed ? m_displayedLoginState
+                                                                               : status.enabledForUi()
+  );
   m_status = status;
   {
     QSignalBlocker blocker(m_login);

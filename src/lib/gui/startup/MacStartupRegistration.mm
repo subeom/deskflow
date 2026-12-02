@@ -62,7 +62,61 @@ StartupRegistrationStatus fromNativeStatus(SMAppServiceStatus status)
 class MacStartupRegistration final : public StartupRegistration
 {
 public:
+  explicit MacStartupRegistration(std::shared_ptr<FileStartupRegistration> legacy) : m_legacy(std::move(legacy))
+  {
+  }
+
   StartupRegistrationStatus status() const override
+  {
+    return combineMacStartupStatuses(nativeStatus(), m_legacy->status());
+  }
+
+  StartupRegistrationStatus setEnabled(bool enabled) override
+  {
+    const auto previousNative = nativeStatus();
+    const auto previousLegacy = m_legacy->status();
+    const auto previous = combineMacStartupStatuses(previousNative, previousLegacy);
+    if (enabled && previous.enabledForUi())
+      return previous;
+    if (!enabled && previous.state == StartupRegistrationState::Disabled)
+      return previous;
+    if (enabled && previous.state == StartupRegistrationState::Failed)
+      return previous;
+
+    if (!enabled) {
+      const auto legacyResult = m_legacy->setEnabled(false);
+      if (legacyResult.state == StartupRegistrationState::Failed)
+        return legacyResult;
+      if (previousNative.state == StartupRegistrationState::Enabled ||
+          previousNative.state == StartupRegistrationState::RequiresApproval) {
+        const auto nativeResult = setNativeEnabled(false);
+        if (nativeResult.state == StartupRegistrationState::Failed)
+          return nativeResult;
+      }
+      return {StartupRegistrationState::Disabled, {}};
+    }
+
+    const auto legacyResult = m_legacy->setEnabled(false);
+    if (legacyResult.state == StartupRegistrationState::Failed)
+      return legacyResult;
+    const auto nativeResult = setNativeEnabled(true);
+    if (!nativeResult.successful())
+      return nativeResult;
+    return combineMacStartupStatuses(nativeResult, m_legacy->status());
+  }
+
+  bool openSystemSettings() override
+  {
+    @try {
+      [SMAppService openSystemSettingsLoginItems];
+      return true;
+    } @catch (NSException *) {
+      return false;
+    }
+  }
+
+private:
+  StartupRegistrationStatus nativeStatus() const
   {
     @try {
       @autoreleasepool {
@@ -73,9 +127,9 @@ public:
     }
   }
 
-  StartupRegistrationStatus setEnabled(bool enabled) override
+  StartupRegistrationStatus setNativeEnabled(bool enabled) const
   {
-    const auto previous = status();
+    const auto previous = nativeStatus();
     if (enabled && previous.enabledForUi())
       return previous;
     if (!enabled && previous.state == StartupRegistrationState::Disabled)
@@ -89,27 +143,19 @@ public:
         const bool changed = enabled ? [SMAppService.mainAppService registerAndReturnError:&error]
                                      : [SMAppService.mainAppService unregisterAndReturnError:&error];
         if (!changed) {
-          const auto actual = status();
+          const auto actual = nativeStatus();
           if ((enabled && actual.enabledForUi()) || (!enabled && actual.state == StartupRegistrationState::Disabled))
             return actual;
           return failedWithError(error);
         }
-        return status();
+        return nativeStatus();
       }
     } @catch (NSException *exception) {
       return failedWithException(exception);
     }
   }
 
-  bool openSystemSettings() override
-  {
-    @try {
-      [SMAppService openSystemSettingsLoginItems];
-      return true;
-    } @catch (NSException *) {
-      return false;
-    }
-  }
+  std::shared_ptr<FileStartupRegistration> m_legacy;
 };
 
 } // namespace
@@ -118,13 +164,14 @@ public:
 
 std::shared_ptr<StartupRegistration> createStartupRegistration()
 {
-#if DESKFLOW_HAS_SM_APP_SERVICE
-  if (@available(macOS 13.0, *))
-    return std::make_shared<MacStartupRegistration>();
-#endif
-  return createFileStartupRegistration(
+  auto legacy = createFileStartupRegistration(
       FileStartupKind::LaunchAgent, QDir::homePath(), {}, QCoreApplication::applicationFilePath()
   );
+#if DESKFLOW_HAS_SM_APP_SERVICE
+  if (@available(macOS 13.0, *))
+    return std::make_shared<MacStartupRegistration>(legacy);
+#endif
+  return legacy;
 }
 
 } // namespace deskflow::gui::startup

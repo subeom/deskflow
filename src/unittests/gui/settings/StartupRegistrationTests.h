@@ -5,9 +5,11 @@ class StartupRegistrationTests : public QObject
   Q_OBJECT
 private Q_SLOTS:
   void status_helpersPresentApprovalAsEnabled();
+  void macStatusCombinesNativeAndLegacyRegistration();
   void macPathsAndPlistUseTheExactApplication();
   void linuxPathsRespectOnlyAbsoluteXdgConfigHome();
   void desktopExecQuotesOneSafeArgument();
+  void desktopStatusHonorsHiddenAndDesktopConstraints();
   void windowsRunCommandQuotesOneSafeArgument();
   void fileRegistrationCreatesUpdatesAndDeletesLaunchAgent();
   void fileRegistrationCreatesUpdatesAndDeletesLinuxDesktop();

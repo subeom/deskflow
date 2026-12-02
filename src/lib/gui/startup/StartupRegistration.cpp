@@ -26,6 +26,22 @@ bool shouldResumeSharingAtStartup(bool previousCoreRan, bool resumeEnabled)
   return previousCoreRan && resumeEnabled;
 }
 
+StartupRegistrationStatus
+combineMacStartupStatuses(const StartupRegistrationStatus &native, const StartupRegistrationStatus &legacy)
+{
+  if (legacy.state == StartupRegistrationState::Enabled || legacy.state == StartupRegistrationState::RequiresApproval)
+    return {StartupRegistrationState::Enabled, {}};
+  if (native.state == StartupRegistrationState::Enabled || native.state == StartupRegistrationState::RequiresApproval)
+    return native;
+  if (native.state == StartupRegistrationState::Failed)
+    return native;
+  if (legacy.state == StartupRegistrationState::Failed)
+    return legacy;
+  if (native.state == StartupRegistrationState::Unsupported)
+    return native;
+  return {StartupRegistrationState::Disabled, {}};
+}
+
 QString loginItemApprovalMessage()
 {
   return QCoreApplication::translate(
