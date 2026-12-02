@@ -71,36 +71,36 @@ struct InputIndicatorCatPoseTransitionMicroFrame
 };
 ```
 
-The transition frame owns one micro frame. No micro-motion scheduler is added
-to the panel, and no random timing or wall-clock reads are introduced.
+The transition frame owns one micro frame. The transition state owns the
+outgoing micro frame captured when the target direction changes. No
+micro-motion scheduler is added to the panel, and no random timing or
+wall-clock reads are introduced.
 
 `pawHaunch`, `upperTurn`, and `headAlign` are normalized `[-1, 1]` or `[0, 1]`
 bounded curves as appropriate. `canonicalProgress` is always finite in
 `[0, 1]`; `quarter` is in `[0, 2]` only while the micro-motion is active;
 `subphase` identifies boundary or one of the three peak motions.
 
-## Canonical Timing
+## Directional Timing with Reversal Carry
 
 The existing transition computes `idleWeight = smoothstep(progress)` from a
-stored start weight to the selected endpoint. Micro-motion timing is derived
-only from the resulting `idleWeight`:
+stored start weight to the selected endpoint. The dense micro schedule uses
+the current direction's linear `frame.progress`, clamped to `[0, 1]`.
 
-```text
-canonicalProgress = inverseSmoothstep(idleWeight)
-```
+This places the paw/upper/head peaks at the requested elapsed positions in both
+directions, including the first 80 ms of Idle-to-Walk/Run:
 
-The inverse is exact at 0, 0.5, and 1 and clamped at invalid/out-of-range
-boundaries. This mapping makes the micro frame a pure function of the current
-pose weight:
+- forward and reverse each reach 6.25%, 12.5%, and 18.75% in the same 320 ms
+  quarter;
+- 25%, 50%, and 75% remain exact zero-channel boundaries;
+- 75-100% uses the existing endpoint settlement with no micro schedule.
 
-- the full 0-to-1 transition peaks at the requested 6.25% progress samples;
-- Idle-to-Walk/Run traverses the same states in reverse;
-- an interrupted reversal at an unchanged `idleWeight` receives identical
-  micro amplitudes;
-- the state does not need to restart a sub-motion clock when the target flips.
-
-The existing linear `frame.progress` remains available for diagnostic and
-timer use. It is not repurposed as the reversal-safe micro clock.
+When the target changes, the state captures the exact outgoing micro frame at
+that timestamp as `startedMicro`. During the next direction's first 6.25%, the
+captured channels ease to zero while the new paw/haunch pulse rises. The
+completed micro frame at progress zero is therefore exactly equal to the
+outgoing frame. From 6.25% onward, only the new direction's scheduled frame is
+present.
 
 ## Three Motions per Quarter
 
@@ -210,11 +210,12 @@ rear endpoint, and bridge.
 
 ## Reversal and Lifecycle
 
-Because all micro amplitudes are a deterministic function of `idleWeight`, a
-target reversal at the same timestamp preserves the current exact pose. The
-next 8 ms tick moves backward or forward in the same canonical state space.
-Walk-to-Run state/phase changes continue to update only the existing moving
-endpoint.
+On a target reversal at the same timestamp, the exact current micro frame is
+copied into `startedMicro`. The next transition starts by displaying that
+frame at progress zero and smoothly releases it over the first 6.25%, while
+the new direction's first paw/haunch phase rises. The endpoint `idleWeight`
+continues the existing scalar reversal without restart. Walk-to-Run
+state/phase changes continue to update only the existing moving endpoint.
 
 Reduced Motion forces the existing exact target endpoint and a zero micro
 frame. Hide, source startle, and companion change continue to reset the
@@ -243,7 +244,8 @@ Pure geometry tests cover:
 - exact zero micro values at 0%, 25%, 50%, 75%, and 100%;
 - value and derivative continuity across 25%, 50%, and 75% boundaries;
 - finite bounded channel values for invalid progress/weights;
-- identical micro frame for the same `idleWeight` before and after reversal;
+- exact micro-frame equality at the instant a reversal starts;
+- the same nine phase IDs and progress samples in both directions;
 - exact endpoint point equality and 75-100% point equality to the current
   transform;
 - Reduced Motion and reset returning an exact endpoint with zero micro values.

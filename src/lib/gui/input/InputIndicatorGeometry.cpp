@@ -1371,6 +1371,40 @@ inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool trans
   return frame;
 }
 
+InputIndicatorCatPoseTransitionMicroFrame inputIndicatorCatPoseTransitionMicroFrameForProgress(
+    double transitionProgress, bool transitionActive, const InputIndicatorCatPoseTransitionMicroFrame &startedMicro
+)
+{
+  const auto empty = InputIndicatorCatPoseTransitionMicroFrame{};
+  if (!transitionActive || !std::isfinite(transitionProgress)) {
+    return empty;
+  }
+  const double progress = std::clamp(transitionProgress, 0.0, 1.0);
+  auto scheduled = inputIndicatorCatPoseTransitionMicroFrameForWeight(smoothstep01(progress), true);
+  constexpr double carryEnd = 0.0625;
+  const double carryWeight = 1.0 - smoothstep01(progress / carryEnd);
+  if (carryWeight <= 0) {
+    return scheduled;
+  }
+  const double scheduledWeight = 1.0 - carryWeight;
+  scheduled.canonicalProgress =
+      scheduled.canonicalProgress * scheduledWeight + startedMicro.canonicalProgress * carryWeight;
+  scheduled.localProgress = scheduled.localProgress * scheduledWeight + startedMicro.localProgress * carryWeight;
+  scheduled.pawHaunch =
+      std::clamp(scheduled.pawHaunch * scheduledWeight + startedMicro.pawHaunch * carryWeight, -1.0, 1.0);
+  scheduled.upperTurn =
+      std::clamp(scheduled.upperTurn * scheduledWeight + startedMicro.upperTurn * carryWeight, -1.0, 1.0);
+  scheduled.headAlign =
+      std::clamp(scheduled.headAlign * scheduledWeight + startedMicro.headAlign * carryWeight, -1.0, 1.0);
+  if (carryWeight >= scheduledWeight) {
+    scheduled.quarter = startedMicro.quarter;
+    scheduled.subphase = startedMicro.subphase;
+  }
+  scheduled.active = std::abs(scheduled.pawHaunch) > 1e-9 || std::abs(scheduled.upperTurn) > 1e-9 ||
+                     std::abs(scheduled.headAlign) > 1e-9;
+  return scheduled;
+}
+
 double
 inputIndicatorCatPoseTransitionRectWeight(InputIndicatorPoint point, const InputIndicatorRect &rect, double feather)
 {
@@ -1453,6 +1487,16 @@ InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
   };
 
   const double currentWeight = std::clamp(weightAt(), 0.0, 1.0);
+  const double progressAtNow =
+      result.state.active
+          ? std::clamp(
+                (now - result.state.startedMilliseconds) / kInputIndicatorCatPoseTransitionDurationMilliseconds, 0.0,
+                1.0
+            )
+          : 1.0;
+  const auto currentMicro = inputIndicatorCatPoseTransitionMicroFrameForProgress(
+      progressAtNow, result.state.active, result.state.startedMicro
+  );
   if (reducedMotion) {
     const double endpoint = targetIdle ? 1.0 : 0.0;
     result.state.active = false;
@@ -1460,7 +1504,9 @@ InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
     result.state.startedIdleWeight = endpoint;
     result.state.idleWeight = endpoint;
     result.state.startedMilliseconds = now;
+    result.state.startedMicro = {};
   } else if (targetIdle != result.state.targetIdle) {
+    result.state.startedMicro = currentMicro;
     result.state.startedIdleWeight = currentWeight;
     result.state.idleWeight = currentWeight;
     result.state.startedMilliseconds = now;
@@ -1487,10 +1533,16 @@ InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
       .movingState = result.state.movingState,
       .movingPhase = result.state.movingPhase,
       .targetIdle = result.state.targetIdle,
-      .micro = inputIndicatorCatPoseTransitionMicroFrameForWeight(
-          std::clamp(result.state.idleWeight, 0.0, 1.0), result.state.active
-      ),
   };
+  result.frame.micro =
+      result.state.active
+          ? inputIndicatorCatPoseTransitionMicroFrameForProgress(result.frame.progress, true, result.state.startedMicro)
+          : inputIndicatorCatPoseTransitionMicroFrameForWeight(result.frame.idleWeight, false);
+  const double targetWeight = result.state.targetIdle ? 1.0 : 0.0;
+  if (!result.state.active && result.frame.progress >= 1.0 &&
+      std::abs(result.state.startedIdleWeight - targetWeight) > 1e-9) {
+    result.frame.micro.canonicalProgress = 1.0;
+  }
   return result;
 }
 

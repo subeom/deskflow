@@ -171,18 +171,6 @@ struct InputIndicatorCatIdleLookBackStep
   InputIndicatorCatIdleLookBackFrame frame;
 };
 
-struct InputIndicatorCatPoseTransitionState
-{
-  bool initialized = false;
-  bool active = false;
-  bool targetIdle = false;
-  double idleWeight = 0;
-  double startedIdleWeight = 0;
-  double startedMilliseconds = 0;
-  InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk;
-  double movingPhase = 0;
-};
-
 struct InputIndicatorCatPoseTransitionMicroFrame
 {
   double canonicalProgress = 0;
@@ -193,6 +181,19 @@ struct InputIndicatorCatPoseTransitionMicroFrame
   unsigned char quarter = 0;
   unsigned char subphase = 0;
   bool active = false;
+};
+
+struct InputIndicatorCatPoseTransitionState
+{
+  bool initialized = false;
+  bool active = false;
+  bool targetIdle = false;
+  double idleWeight = 0;
+  double startedIdleWeight = 0;
+  double startedMilliseconds = 0;
+  InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk;
+  double movingPhase = 0;
+  InputIndicatorCatPoseTransitionMicroFrame startedMicro;
 };
 
 struct InputIndicatorCatPoseTransitionFrame
@@ -468,6 +469,10 @@ InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState
 
 InputIndicatorCatPoseTransitionMicroFrame
 inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool transitionActive);
+
+InputIndicatorCatPoseTransitionMicroFrame inputIndicatorCatPoseTransitionMicroFrameForProgress(
+    double transitionProgress, bool transitionActive, const InputIndicatorCatPoseTransitionMicroFrame &startedMicro
+);
 
 InputIndicatorPoint inputIndicatorCatPoseTransitionMicroOffset(
     const InputIndicatorCatPose &pose, InputIndicatorPoint sourcePoint,

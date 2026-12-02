@@ -13938,6 +13938,26 @@ void InputIndicatorGeometryTests::catPoseTransitionMicroMotionsCoverEveryQuarter
   }
   QCOMPARE(phaseIds.size(), 9U);
 
+  auto idle = inputIndicatorCatPoseTransitionAdvance(
+      inputIndicatorCatPoseTransitionInitialState(), InputIndicatorMotionState::Idle, 0, 0, false
+  );
+  auto reverseStart = inputIndicatorCatPoseTransitionAdvance(idle.state, InputIndicatorMotionState::Run, 0.5, 0, false);
+  std::set<unsigned int> reversePhaseIds;
+  for (const double sample : samples) {
+    const auto step = inputIndicatorCatPoseTransitionAdvance(
+        reverseStart.state, InputIndicatorMotionState::Run, 0.5,
+        sample * kInputIndicatorCatPoseTransitionDurationMilliseconds, false
+    );
+    const auto &micro = step.frame.micro;
+    const bool peakSample = sample > 0 && sample < 0.75 && sample != 0.25 && sample != 0.5;
+    QVERIFY(std::abs(micro.canonicalProgress - sample) < 1e-9);
+    if (peakSample) {
+      QVERIFY(micro.active);
+      reversePhaseIds.insert(static_cast<unsigned int>(micro.quarter * 3 + micro.subphase));
+    }
+  }
+  QCOMPARE(reversePhaseIds.size(), 9U);
+
   for (const double quarterStart : {0.0, 0.25, 0.5}) {
     const auto paw = frameAt(quarterStart + 0.0625).micro;
     const auto turn = frameAt(quarterStart + 0.125).micro;
@@ -14272,29 +14292,17 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
       [idleGlyph release];
       [idleTransitionGlyph release];
       for (const bool movingToIdle : {true, false}) {
-        const double weights[] = {
-            movingToIdle ? 0.0 : 1.0,   movingToIdle ? 0.25 : 0.75, 0.5,
-            movingToIdle ? 0.75 : 0.25, movingToIdle ? 1.0 : 0.0,
-        };
-        std::array<NSBitmapImageRep *, 5> frames{
-            nil, nil, nil, nil, nil,
-        };
+        std::array<NSBitmapImageRep *, kCatTransitionReviewSamples.size()> frames{};
         for (size_t index = 0; index < frames.size(); ++index) {
-          const bool endpoint = index == 0 || index == frames.size() - 1;
-          const bool movingEndpoint = (movingToIdle && index == 0) || (!movingToIdle && index == frames.size() - 1);
+          const auto step = transitionStepAtSample(
+              kCatTransitionReviewSamples[index], movingToIdle, movingInput.state, movingInput.phase
+          );
+          const bool movingEndpoint = step.frame.idleWeight <= 1e-9;
           const auto &pose = movingEndpoint ? movingPose : idlePose;
           const auto &artwork = movingEndpoint ? movingArtwork : idleArtwork;
-          InputIndicatorCatPoseTransitionFrame transitionFrame{
-              .active = !endpoint,
-              .progress = endpoint ? 1.0 : index * 0.25,
-              .idleWeight = weights[index],
-              .movingState = movingInput.state,
-              .movingPhase = movingInput.phase,
-              .targetIdle = movingToIdle,
-          };
           frames[index] = catBodyBitmap(
               pose, artwork, tail, true, scale, padding, false, {}, 0, true, 1, false, source, bodyColor, 1, {},
-              transitionFrame
+              step.frame
           );
           QVERIFY(frames[index]);
           const auto bounds = bitmapAlphaBounds(frames[index]);
@@ -14305,10 +14313,30 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
           QVERIFY(bounds.y >= padding * scale);
           QVERIFY(bounds.y + bounds.height <= (padding + style.canvasHeight) * scale);
           if (index > 0) {
-            QVERIFY(bitmapChangedPixels(frames[index - 1], frames[index]) > 0);
+            QVERIFY2(
+                bitmapChangedPixels(frames[index - 1], frames[index]) > 0,
+                qPrintable(QStringLiteral("direction=%1 state=%2 phase=%3 scale=%4 sample=%5 previous=%6")
+                               .arg(movingToIdle)
+                               .arg(static_cast<int>(movingInput.state))
+                               .arg(movingInput.phase)
+                               .arg(scale)
+                               .arg(kCatTransitionReviewSamples[index])
+                               .arg(kCatTransitionReviewSamples[index - 1]))
+            );
           }
           if (index > 0 && index < frames.size() - 1) {
             QVERIFY(bitmapChangedPixels(frames.front(), frames[index]) > 0);
+          }
+          if (kCatTransitionReviewSamples[index] >= 0.75) {
+            auto withoutMicro = step.frame;
+            withoutMicro.micro = {};
+            NSBitmapImageRep *base = catBodyBitmap(
+                pose, artwork, tail, true, scale, padding, false, {}, 0, true, 1, false, source, bodyColor, 1, {},
+                withoutMicro
+            );
+            QVERIFY(base);
+            QCOMPARE(bitmapPremultipliedColorDifferencePixels(base, frames[index]), 0);
+            [base release];
           }
         }
         for (size_t index = 1; index < frames.size() - 1; ++index) {
@@ -14321,7 +14349,7 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
         for (NSInteger y = 0; y < frames[0].pixelsHigh; ++y) {
           for (NSInteger x = 0; x < frames[0].pixelsWide; ++x) {
             const double difference =
-                std::abs([frames[0] colorAtX:x y:y].alphaComponent - [frames[2] colorAtX:x y:y].alphaComponent);
+                std::abs([frames[0] colorAtX:x y:y].alphaComponent - [frames[8] colorAtX:x y:y].alphaComponent);
             if (difference <= 0.02) {
               continue;
             }
@@ -14434,25 +14462,15 @@ void InputIndicatorGeometryTests::catPoseTransitionKeepsGlyphInsideAndPanelAncho
   const double headings[] = {
       0, M_PI / 4, M_PI / 2, 3 * M_PI / 4, M_PI, 5 * M_PI / 4, 3 * M_PI / 2, 7 * M_PI / 4,
   };
-  const double weights[] = {
-      0.0, 0.25, 0.5, 0.75, 1.0,
-  };
   int cases = 0;
   for (const bool movingToIdle : {true, false}) {
-    for (const double weight : weights) {
-      const bool endpoint = weight == 0.0 || weight == 1.0;
-      const bool activeEndpoint = (movingToIdle && weight == 0.0) || (!movingToIdle && weight == 1.0);
-      const bool showMoving = weight == 0.0;
+    for (const double sample : kCatTransitionReviewSamples) {
+      const auto step = transitionStepAtSample(sample, movingToIdle);
+      const double weight = step.frame.idleWeight;
+      const bool showMoving = weight <= 1e-9;
       const auto &pose = showMoving ? movingPose : idlePose;
       const auto &artwork = showMoving ? movingArtwork : idleArtwork;
-      InputIndicatorCatPoseTransitionFrame transition{
-          .active = !endpoint || activeEndpoint,
-          .progress = movingToIdle ? weight : 1.0 - weight,
-          .idleWeight = weight,
-          .movingState = InputIndicatorMotionState::Walk,
-          .movingPhase = 0.25,
-          .targetIdle = movingToIdle,
-      };
+      const auto &transition = step.frame;
       for (const auto source : sources) {
         for (const bool facesRight : facings) {
           for (const double heading : headings) {
@@ -14499,7 +14517,7 @@ void InputIndicatorGeometryTests::catPoseTransitionKeepsGlyphInsideAndPanelAncho
       }
     }
   }
-  QCOMPARE(cases, 320);
+  QCOMPARE(cases, 896);
 }
 
 void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()

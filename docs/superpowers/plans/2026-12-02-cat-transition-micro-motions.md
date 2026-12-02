@@ -4,7 +4,7 @@
 
 **Goal:** Add nine smooth, bounded Cat sub-motions to the first 75% of the released 320 ms pose transition, while keeping the endpoint/75-100% geometry exact and the outer silhouette fully opaque and endpoint-equivalent at every frame.
 
-**Architecture:** `InputIndicatorGeometry.*` will derive one pure reversal-safe micro-motion frame from the current `idleWeight`, with three regional pulse channels in each of the first three quarters. `MacInputIndicatorPanel.mm` will apply bounded source-coordinate offsets through the existing facing/visual-lean transform, feed the same completed frame to Far/Near paths and glyph/bridge placement, and stroke the combined morph silhouette once before covering internal overlap edges with the union fills.
+**Architecture:** `InputIndicatorGeometry.*` will derive one pure micro-motion frame from elapsed transition progress, with three regional pulse channels in each of the first three quarters and a captured carry frame for reversal continuity. `MacInputIndicatorPanel.mm` will apply bounded source-coordinate offsets through the existing facing/visual-lean transform, feed the same completed frame to Far/Near paths and glyph/bridge placement, and stroke the combined morph silhouette at full endpoint strength before covering internal overlap edges with the union fills.
 
 **Tech Stack:** C++20, Objective-C++, AppKit `NSBezierPath`/`NSBitmapImageRep`, Qt 6.12 QTest, CMake/Ninja/CTest.
 
@@ -15,7 +15,7 @@
 - `src/lib/gui/input/InputIndicatorGeometry.h`
   - Defines the completed `InputIndicatorCatPoseTransitionMicroFrame`, one frame member, the pure micro-frame API, and the regional point-offset API.
 - `src/lib/gui/input/InputIndicatorGeometry.cpp`
-  - Derives micro phase from `idleWeight`, creates the three quarter-local pulses, and computes bounded paw/haunch/upper-head source offsets.
+  - Derives micro phase from elapsed transition progress, captures carry on reversal, creates the three quarter-local pulses, and computes bounded paw/haunch/upper-head source offsets.
 - `src/lib/gui/input/MacInputIndicatorPanel.mm`
   - Copies the completed micro frame into the NSView, applies the same micro offset to endpoint paths and glyph centers, preserves outline opacity, and resets frame values.
 - `src/unittests/gui/input/InputIndicatorGeometryTests.h`
@@ -577,7 +577,15 @@ Add `.micro` to the existing frame:
 InputIndicatorCatPoseTransitionMicroFrame micro;
 ```
 
-Declare:
+Add the carry frame to
+`InputIndicatorCatPoseTransitionState`:
+
+```cpp
+InputIndicatorCatPoseTransitionMicroFrame startedMicro;
+```
+
+Declare the weight helper for exact inactive endpoints and the progress helper
+for active transitions:
 
 ```cpp
 InputIndicatorCatPoseTransitionMicroFrame
@@ -585,15 +593,23 @@ inputIndicatorCatPoseTransitionMicroFrameForWeight(
     double idleWeight,
     bool transitionActive
 );
+
+InputIndicatorCatPoseTransitionMicroFrame
+inputIndicatorCatPoseTransitionMicroFrameForProgress(
+    double transitionProgress,
+    bool transitionActive,
+    const InputIndicatorCatPoseTransitionMicroFrame &startedMicro
+);
 ```
 
-- [ ] **Step 2: Implement inverse smoothstep and smooth quarter pulses**
+- [ ] **Step 2: Implement progress pulses and reversal carry**
 
 In `InputIndicatorGeometry.cpp`, before
 `inputIndicatorCatPoseTransitionAdvance`, add:
 
 ```cpp
 constexpr double kInputIndicatorCatPoseMicroEnd = 0.75;
+constexpr double kInputIndicatorCatPoseMicroCarryEnd = 0.0625;
 
 double inputIndicatorCatPoseTransitionCanonicalProgress(double idleWeight)
 {
@@ -632,7 +648,7 @@ Use exactly these quarter amplitudes:
 ```cpp
 constexpr double kPawAmplitude[] = {0.78, -0.50, 0.30};
 constexpr double kTurnAmplitude[] = {0.38, -0.62, 0.52};
-constexpr double kHeadAmplitude[] = {0.24, 0.48, -0.78};
+constexpr double kHeadAmplitude[] = {0.36, 0.48, -0.78};
 ```
 
 The frame helper is:
@@ -700,21 +716,122 @@ inputIndicatorCatPoseTransitionMicroFrameForWeight(
       std::abs(frame.headAlign) > 1e-9;
   return frame;
 }
+
+InputIndicatorCatPoseTransitionMicroFrame
+inputIndicatorCatPoseTransitionMicroFrameForProgress(
+    double transitionProgress,
+    bool transitionActive,
+    const InputIndicatorCatPoseTransitionMicroFrame &startedMicro
+)
+{
+  if (!transitionActive ||
+      !std::isfinite(transitionProgress)) {
+    return {};
+  }
+  const double progress =
+      std::clamp(
+          transitionProgress,
+          0.0,
+          1.0
+      );
+  auto scheduled =
+      inputIndicatorCatPoseTransitionMicroFrameForWeight(
+          smoothstep01(progress),
+          true
+      );
+  const double carryWeight =
+      1.0 -
+      smoothstep01(
+          progress /
+          kInputIndicatorCatPoseMicroCarryEnd
+      );
+  if (carryWeight <= 0) {
+    return scheduled;
+  }
+  const double scheduledWeight =
+      1.0 - carryWeight;
+  scheduled.canonicalProgress =
+      scheduled.canonicalProgress * scheduledWeight +
+      startedMicro.canonicalProgress * carryWeight;
+  scheduled.localProgress =
+      scheduled.localProgress * scheduledWeight +
+      startedMicro.localProgress * carryWeight;
+  scheduled.pawHaunch = std::clamp(
+      scheduled.pawHaunch * scheduledWeight +
+          startedMicro.pawHaunch * carryWeight,
+      -1.0,
+      1.0
+  );
+  scheduled.upperTurn = std::clamp(
+      scheduled.upperTurn * scheduledWeight +
+          startedMicro.upperTurn * carryWeight,
+      -1.0,
+      1.0
+  );
+  scheduled.headAlign = std::clamp(
+      scheduled.headAlign * scheduledWeight +
+          startedMicro.headAlign * carryWeight,
+      -1.0,
+      1.0
+  );
+  if (carryWeight >= scheduledWeight) {
+    scheduled.quarter = startedMicro.quarter;
+    scheduled.subphase = startedMicro.subphase;
+  }
+  scheduled.active =
+      std::abs(scheduled.pawHaunch) > 1e-9 ||
+      std::abs(scheduled.upperTurn) > 1e-9 ||
+      std::abs(scheduled.headAlign) > 1e-9;
+  return scheduled;
+}
 ```
 
-- [ ] **Step 3: Populate the frame from the released state result**
+- [ ] **Step 3: Capture reversal carry and populate the frame**
 
-After the existing `.targetIdle` initializer, add:
+Before changing `targetIdle`, compute:
 
 ```cpp
-.micro =
-    inputIndicatorCatPoseTransitionMicroFrameForWeight(
-        std::clamp(result.state.idleWeight, 0.0, 1.0),
-        result.state.active
-    ),
+const double progressAtNow =
+    result.state.active
+        ? std::clamp(
+              (now - result.state.startedMilliseconds) /
+                  kInputIndicatorCatPoseTransitionDurationMilliseconds,
+              0.0,
+              1.0
+          )
+        : 1.0;
+const auto currentMicro =
+    inputIndicatorCatPoseTransitionMicroFrameForProgress(
+        progressAtNow,
+        result.state.active,
+        result.state.startedMicro
+    );
 ```
 
-Keep `.micro` last so existing designated initializer ordering remains clear.
+On a target change, set:
+
+```cpp
+result.state.startedMicro = currentMicro;
+```
+
+Clear `startedMicro` on Reduced Motion. After the existing frame initializer:
+
+```cpp
+result.frame.micro =
+    result.state.active
+        ? inputIndicatorCatPoseTransitionMicroFrameForProgress(
+              result.frame.progress,
+              true,
+              result.state.startedMicro
+          )
+        : inputIndicatorCatPoseTransitionMicroFrameForWeight(
+              result.frame.idleWeight,
+              false
+          );
+```
+
+If an inactive frame completed from a different start weight, set
+`result.frame.micro.canonicalProgress = 1.0` while retaining zero channels.
 
 - [ ] **Step 4: Run the pure test and existing state tests**
 
