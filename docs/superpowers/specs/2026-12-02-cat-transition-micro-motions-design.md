@@ -27,8 +27,10 @@ Together with the established quarters, the complete review sequence is:
 ```
 
 Idle-to-Walk/Run traverses the same canonical pose states in reverse. The
-feature does not add a setting, release, installer, package, tag, or install
-action.
+feature itself adds no user setting. After the source branch passes the
+documented build, test, raster, review, and clean-tree gates, the user has
+separately authorized the release/install workflow for the resulting Mac-only
+even version.
 
 ## Existing Contracts
 
@@ -289,6 +291,12 @@ Expected workflow files:
 In scope: pure micro-motion frame/geometry, Cat-only paint integration, tests,
 temporary preview generation, and a source commit.
 
-Out of scope: other companions, new artwork sets, settings, cursor behavior,
-panel/follower changes, release changes, pushes, tags, packages, installation,
-Windows work, and physical display observation.
+Out of the rendering implementation: other companions, new artwork sets,
+settings, cursor behavior, panel/follower changes, Windows work, and physical
+display observation.
+
+Post-completion workflow: once all source gates pass, push the exact clean
+commit by fast-forward only, select the next currently-safe even Mac version,
+publish that version's Mac ARM64 DMG and checksum only, and install it with a
+rollback-ready backup. No release/install action may occur before the source
+gate, preview review, and code review pass.
