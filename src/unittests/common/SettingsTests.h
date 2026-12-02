@@ -24,6 +24,7 @@ private Q_SLOTS:
   void checkValidSettings();
   void clipboardTextOnly_isOffByDefaultAndRoundTrips();
   void appearance_defaultsToTheNewLookAndRoundTrips();
+  void resumeSharingAtStartup_isOnByDefaultAndRoundTrips();
   void experimentalMultiMonitor_isOffByDefaultAndRoundTrips();
   void macAwdlOff_isOffByDefault_isKept_andItsGroupIsNotTakenAway();
   void macHoldPointer_isOffByDefault_canBeTurnedOn_andIsAKnownKey();

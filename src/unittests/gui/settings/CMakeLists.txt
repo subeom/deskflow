@@ -12,6 +12,15 @@ create_test(
 # the header of the dialog of the settings includes the headers next to it by their short names
 target_include_directories(SettingsPagesTests PRIVATE "${CMAKE_SOURCE_DIR}/src/lib/gui")
 
+create_test(
+  NAME StartupPolicyTests
+  DEPENDS gui
+  LIBS server ${gui_server_libs}
+  SOURCE StartupPolicyTests.cpp
+  WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/gui"
+)
+target_include_directories(StartupPolicyTests PRIVATE "${CMAKE_SOURCE_DIR}/src/lib/gui")
+
 if(APPLE)
   create_test(
     NAME InputIndicatorSettingsTests

@@ -47,6 +47,8 @@ add_library(${target} STATIC
   Messages.cpp
   Messages.h
   StyleUtils.h
+  startup/StartupRegistration.cpp
+  startup/StartupRegistration.h
   TlsUtility.cpp
   TlsUtility.h
   UpdateInstaller.cpp

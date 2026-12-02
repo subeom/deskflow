@@ -123,6 +123,24 @@ void SettingsTests::appearance_defaultsToTheNewLookAndRoundTrips()
   QCOMPARE(Settings::value(key).toString(), QStringLiteral("deskflow"));
 }
 
+void SettingsTests::resumeSharingAtStartup_isOnByDefaultAndRoundTrips()
+{
+  const auto key = Settings::Gui::ResumeSharingAtStartup;
+  QCOMPARE(key, QStringLiteral("gui/resumeSharingAtStartup"));
+  QVERIFY(Settings::validKeys().contains(key));
+
+  Settings::setValue(key);
+  QCOMPARE(Settings::defaultValue(key), QVariant(true));
+  QCOMPARE(Settings::value(key), QVariant(true));
+
+  Settings::setValue(key, false);
+  QCOMPARE(Settings::value(key), QVariant(false));
+  Settings::setValue(key, true);
+  QCOMPARE(Settings::value(key), QVariant(true));
+  Settings::setValue(key);
+  QCOMPARE(Settings::value(key), QVariant(true));
+}
+
 void SettingsTests::experimentalMultiMonitor_isOffByDefaultAndRoundTrips()
 {
   const auto key = Settings::Server::ExperimentalMultiMonitor;

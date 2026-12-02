@@ -101,6 +101,7 @@ public:
   {
     inline static const auto Autohide = QStringLiteral("gui/autoHide");
     inline static const auto AutoStartCore = QStringLiteral("gui/startCoreWithGui");
+    inline static const auto ResumeSharingAtStartup = QStringLiteral("gui/resumeSharingAtStartup");
     inline static const auto AutoUpdateCheck = QStringLiteral("gui/enableUpdateCheck");
     // "deskflow": the style of this application on every OS; "system": the look that each OS gave the application
     inline static const auto Appearance = QStringLiteral("gui/appearance");
@@ -407,6 +408,7 @@ private:
     , Log::GuiDebug
     , Gui::Autohide
     , Gui::AutoStartCore
+    , Gui::ResumeSharingAtStartup
     , Gui::AutoUpdateCheck
     , Gui::Appearance
     , Gui::CloseReminder
@@ -508,6 +510,7 @@ private:
     , Gui::CloseReminder
     , Gui::LogExpanded
     , Gui::SymbolicTrayIcon
+    , Gui::ResumeSharingAtStartup
     , Gui::InputIndicatorShowOverFullScreen
     , Security::TlsEnabled
     , Security::CheckPeers

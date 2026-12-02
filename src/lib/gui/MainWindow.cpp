@@ -60,6 +60,7 @@
 #include "gui/style/Appearance.h"
 #include "gui/style/Icons.h"
 #include "gui/style/TextSize.h"
+#include "gui/startup/StartupRegistration.h"
 #include "gui/tray/TrayController.h"
 #include "gui/tray/TrayMenuModel.h"
 #include "gui/tray/TrayPolicy.h"
@@ -1198,7 +1199,10 @@ void MainWindow::open()
     qDebug() << "skipping check for new version, disabled";
   }
 
-  if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
+  if (deskflow::gui::startup::shouldResumeSharingAtStartup(
+          Settings::value(Settings::Gui::AutoStartCore).toBool(),
+          Settings::value(Settings::Gui::ResumeSharingAtStartup).toBool()
+      )) {
     startCore();
   }
   publishUpdateHandshake();

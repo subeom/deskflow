@@ -29,6 +29,7 @@ const QHash<QString, Effect> &table()
     live(S::Gui::SymbolicTrayIcon);
     live(S::Gui::ShowVersionInTitle);
     live(S::Gui::AutoUpdateCheck);
+    live(S::Gui::ResumeSharingAtStartup);
     // the look is chosen when the application starts
     live(S::Gui::Appearance);
     // the frame of the window is chosen when the window is made, at the start of the application
