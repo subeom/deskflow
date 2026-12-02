@@ -1240,6 +1240,36 @@ int bitmapChangedPixels(
   return changed;
 }
 
+int bitmapChangedPixelsInRect(
+    NSBitmapImageRep *from, NSBitmapImageRep *to, const InputIndicatorRect &canvasRect, int scale, int paddingPoints
+)
+{
+  const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat);
+  const NSInteger left =
+      static_cast<NSInteger>(std::floor((paddingPoints + style.canvasOffsetX + canvasRect.x) * scale));
+  const NSInteger logicalBottom =
+      static_cast<NSInteger>(std::floor((paddingPoints + style.canvasOffsetY + canvasRect.y) * scale));
+  const NSInteger right =
+      static_cast<NSInteger>(std::ceil((paddingPoints + style.canvasOffsetX + canvasRect.x + canvasRect.width) * scale)
+      );
+  const NSInteger logicalTop =
+      static_cast<NSInteger>(std::ceil((paddingPoints + style.canvasOffsetY + canvasRect.y + canvasRect.height) * scale)
+      );
+  const NSInteger bottom = from.pixelsHigh - logicalTop;
+  const NSInteger top = from.pixelsHigh - logicalBottom;
+  int changed = 0;
+  for (NSInteger y = std::max<NSInteger>(bottom, 0); y < std::min<NSInteger>(top, from.pixelsHigh); ++y) {
+    for (NSInteger x = std::max<NSInteger>(left, 0); x < std::min<NSInteger>(right, from.pixelsWide); ++x) {
+      const double alphaDifference =
+          std::abs([from colorAtX:x y:y].alphaComponent - [to colorAtX:x y:y].alphaComponent);
+      if (alphaDifference > 0.02) {
+        ++changed;
+      }
+    }
+  }
+  return changed;
+}
+
 struct CatOutlineMetrics
 {
   double p10Alpha = 0;
@@ -14203,7 +14233,31 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
   const auto source = deskflow::input::InputIndicatorSource::LatinABC;
   const auto bodyColor = macInputIndicatorBodyColor(source, InputIndicatorTone::Automatic);
   constexpr int padding = 4;
-  for (const double sample : {0.0625, 0.125, 0.1875}) {
+  const InputIndicatorRect regions[] = {
+      {
+          .x = 7.5,
+          .y = 2.0,
+          .width = 16.5,
+          .height = 5.5,
+      },
+      {
+          .x = 8.0,
+          .y = 7.0,
+          .width = 15.0,
+          .height = 7.5,
+      },
+      {
+          .x = 9.0,
+          .y = 12.0,
+          .width = 15.0,
+          .height = 10.0,
+      },
+  };
+  const double microSamples[] = {
+      0.0625, 0.125, 0.1875, 0.3125, 0.375, 0.4375, 0.5625, 0.625, 0.6875,
+  };
+  int microSampleIndex = 0;
+  for (const double sample : microSamples) {
     const auto step = transitionStepAtSample(sample, true);
     auto withoutMicro = step.frame;
     withoutMicro.micro = {};
@@ -14221,8 +14275,16 @@ void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames
         bitmapChangedPixels(base, withMicro) > 0,
         qPrintable(QStringLiteral("micro sample %1 did not change raster").arg(sample))
     );
+    const auto displayRect = macInputIndicatorDisplayRect(regions[microSampleIndex % 3]);
+    QVERIFY2(
+        bitmapChangedPixelsInRect(base, withMicro, displayRect, 5, padding) > 0,
+        qPrintable(
+            QStringLiteral("micro sample %1 did not change expected region %2").arg(sample).arg(microSampleIndex % 3)
+        )
+    );
     [withMicro release];
     [base release];
+    ++microSampleIndex;
   }
   int rasterCases = 0;
   for (const auto &movingInput : movingInputs) {
