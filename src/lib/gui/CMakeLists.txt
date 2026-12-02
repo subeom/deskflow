@@ -402,6 +402,14 @@ target_sources(${target} PRIVATE
   widgets/TunnelStatusWidget.h
 )
 
+if(APPLE)
+  target_sources(${target} PRIVATE startup/MacStartupRegistration.mm)
+elseif(WIN32)
+  target_sources(${target} PRIVATE startup/WindowsStartupRegistration.cpp)
+elseif(UNIX)
+  target_sources(${target} PRIVATE startup/LinuxStartupRegistration.cpp)
+endif()
+
 # the secure stores of the systems that have one (each file is empty on the others); the Credential Manager is in
 # advapi32 and the keychain in the Security framework
 if(WIN32)
@@ -411,7 +419,15 @@ elseif(APPLE)
   find_library(lib_Security Security REQUIRED)
   find_library(lib_CoreFoundation CoreFoundation REQUIRED)
   find_library(lib_ApplicationServices ApplicationServices REQUIRED)
-  target_link_libraries(${target} PUBLIC ${lib_Security} ${lib_CoreFoundation} ${lib_ApplicationServices})
+  find_library(lib_ServiceManagement ServiceManagement REQUIRED)
+  target_link_libraries(
+    ${target}
+    PUBLIC
+      ${lib_Security}
+      ${lib_CoreFoundation}
+      ${lib_ApplicationServices}
+      ${lib_ServiceManagement}
+  )
 endif()
 
 target_link_libraries(${target}

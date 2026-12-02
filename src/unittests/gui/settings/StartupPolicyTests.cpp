@@ -31,6 +31,7 @@ void StartupPolicyTests::policy_doesNotWriteModeOrClientConfiguration()
 {
   QTemporaryDir dir;
   QVERIFY(dir.isValid());
+  qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
   Settings::setSettingsFile(dir.filePath(QStringLiteral("Deskflow.conf")));
   Settings::setStateFile(dir.filePath(QStringLiteral("Deskflow.state")));
 
