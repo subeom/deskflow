@@ -16,6 +16,7 @@
 #include <QUrl>
 
 #include <functional>
+#include <memory>
 
 #include "VersionChecker.h"
 #include "config/ServerConfig.h"
@@ -51,6 +52,10 @@ enum class UpdateAction;
 
 namespace deskflow::gui::settings {
 class SettingsPages;
+}
+
+namespace deskflow::gui::startup {
+class StartupRegistration;
 }
 
 namespace deskflow::gui::input {
@@ -117,7 +122,9 @@ public:
   };
 
 public:
-  explicit MainWindow();
+  explicit MainWindow(
+      std::shared_ptr<deskflow::gui::startup::StartupRegistration> startupRegistration = {}
+  );
   ~MainWindow() override;
 
   [[nodiscard]] CoreMode coreMode() const
@@ -328,6 +335,7 @@ private:
   deskflow::gui::chrome::FrameDecision m_frame;
   deskflow::gui::chrome::WindowHeader *m_header = nullptr;
   deskflow::gui::chrome::WindowChrome *m_chrome = nullptr;
+  std::shared_ptr<deskflow::gui::startup::StartupRegistration> m_startupRegistration;
   deskflow::gui::settings::SettingsPages *m_settingsPages = nullptr;
   deskflow::gui::input::MacInputIndicatorController *m_inputIndicatorController = nullptr;
   bool m_shellRefreshPending = false;

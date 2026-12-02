@@ -9,6 +9,7 @@
 #include "AwdlCard.h"
 #include "SettingsBinder.h"
 #include "SettingsPage.h"
+#include "StartupCard.h"
 #include "common/ConnectionDiagnosis.h"
 #include "common/I18N.h"
 #include "common/LogLevel.h"
@@ -295,10 +296,13 @@ QString SettingsPages::clientId()
   return QStringLiteral("settings.client");
 }
 
-SettingsPages::SettingsPages(QObject *parent, TunnelSettingsDependencies tunnel)
+SettingsPages::SettingsPages(
+    QObject *parent, TunnelSettingsDependencies tunnel, StartupCardDependencies startup
+)
     : QObject(parent),
       m_binder(new SettingsBinder(this)),
-      m_tunnel(std::move(tunnel))
+      m_tunnel(std::move(tunnel)),
+      m_startup(std::move(startup))
 {
   connect(m_binder, &SettingsBinder::applied, this, &SettingsPages::applied);
 
@@ -367,6 +371,8 @@ SettingsPage *SettingsPages::buildGeneral()
       [languages] { return QVariant(I18N::nativeTo639Name(languages->currentText())); },
       [languages](const QVariant &stored) { languages->setCurrentText(I18N::toNativeName(stored.toString())); }
   );
+
+  new StartupCard(page, m_binder, m_startup);
 
   // The window: when it comes, when it goes, and how it is named
   auto *window = page->addCard(sdPlain("&Window"));

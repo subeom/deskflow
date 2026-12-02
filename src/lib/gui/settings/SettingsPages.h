@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "gui/settings/StartupCard.h"
 #include "gui/widgets/TunnelSettingsGroup.h"
 
 #include <QList>
@@ -63,7 +64,10 @@ public:
    * first shown (not when the program starts): the store of the system can ask the user for a password, which is for
    * the person who looks at the page to meet and not the one who starts the program.
    */
-  explicit SettingsPages(QObject *parent = nullptr, TunnelSettingsDependencies tunnel = {});
+  explicit SettingsPages(
+      QObject *parent = nullptr, TunnelSettingsDependencies tunnel = {},
+      StartupCardDependencies startup = {}
+  );
 
   //! The pages in the order of the sidebar
   QList<Entry> entries() const;
@@ -108,6 +112,7 @@ private:
 
   SettingsBinder *m_binder = nullptr;
   TunnelSettingsDependencies m_tunnel;
+  StartupCardDependencies m_startup;
   QPointer<TunnelSettingsGroup> m_tunnelGroup;
   AwdlCard *m_awdlCard = nullptr;
   QList<Entry> m_entries;

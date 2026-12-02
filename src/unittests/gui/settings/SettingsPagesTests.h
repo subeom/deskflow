@@ -19,6 +19,11 @@ private Q_SLOTS:
 
   void effects_everyBoundSettingSaysWhatItNeeds();
   void pages_updateCard_keepsStartupChoiceAndOffersOneManualCheck();
+  void pages_startupCardHasBothChoicesAndResumeDefaultsOn();
+  void pages_startupCardReadsActualRegistrationOnShowAndAfterChanges();
+  void pages_startupCardRollsBackFailureAndShowsWarning();
+  void pages_startupCardKeepsApprovalPendingAndCanOpenSettings();
+  void pages_startupCardDisablesUnsupportedRegistration();
   void pages_theWindowFrameIsChosenWithOneSwitch_whichSaysTheFrameOfTheNewLook();
   void pages_theAppearanceCard_isTheWayBackToTheLookOfTheSystem_andTheWayForward();
   void effects_theSettingsThatTheCoreReadsNeedARestart();

@@ -17,6 +17,7 @@
 #include "gui/Messages.h"
 #include "gui/StyleUtils.h"
 #include "gui/UpdateInstaller.h"
+#include "gui/startup/StartupRegistration.h"
 #include "gui/style/Appearance.h"
 
 #include <QApplication>
@@ -217,7 +218,7 @@ int main(int argc, char *argv[])
     diagnostic::clearSettings(false);
   }
 
-  MainWindow mainWindow;
+  MainWindow mainWindow(deskflow::gui::startup::createStartupRegistration());
   mainWindow.open();
 
   return QApplication::exec();

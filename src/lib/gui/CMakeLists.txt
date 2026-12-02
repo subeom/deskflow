@@ -217,6 +217,8 @@ add_library(${target} STATIC
   settings/SettingsPage.h
   settings/SettingsPages.cpp
   settings/SettingsPages.h
+  settings/StartupCard.cpp
+  settings/StartupCard.h
   validators/AliasValidator.cpp
   validators/AliasValidator.h
   validators/ComputerDuplicationsValidator.cpp

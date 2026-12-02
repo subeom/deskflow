@@ -53,6 +53,7 @@
 #include "gui/settings/SettingEffects.h"
 #include "gui/settings/SettingsPage.h"
 #include "gui/settings/SettingsPages.h"
+#include "gui/settings/StartupCard.h"
 #include "gui/shell/ClientConnectionSection.h"
 #include "gui/shell/MainShell.h"
 #include "gui/shell/StatusModel.h"
@@ -115,7 +116,7 @@ bool inputIndicatorUsesAccessoryPolicy()
 }
 #endif
 
-MainWindow::MainWindow()
+MainWindow::MainWindow(std::shared_ptr<deskflow::gui::startup::StartupRegistration> startupRegistration)
     : ui{std::make_unique<Ui::MainWindow>()},
       m_coreProcess(m_serverConfig),
       m_trayIcon{new QSystemTrayIcon(this)},
@@ -142,6 +143,7 @@ MainWindow::MainWindow()
       m_actionShowHelp{new QAction(this)},
       m_networkMonitor{new NetworkMonitor(this)}
 {
+  m_startupRegistration = std::move(startupRegistration);
   ui->setupUi(this);
 
   setWindowIcon(QIcon::fromTheme(kRevFqdnName));
@@ -2540,7 +2542,9 @@ void MainWindow::setupShell()
   m_actionTextReset = textSizeAction(QStringLiteral("actionTextReset"), {QKeySequence(Qt::CTRL | Qt::Key_0)}, 0);
 
   // the settings are pages of the sidebar; a change is written at once and sharing is restarted by the banner
-  m_settingsPages = new deskflow::gui::settings::SettingsPages(this);
+  deskflow::gui::settings::StartupCardDependencies startup;
+  startup.registration = m_startupRegistration;
+  m_settingsPages = new deskflow::gui::settings::SettingsPages(this, {}, std::move(startup));
   for (const auto &entry : m_settingsPages->entries()) {
     if (entry.parentId.isEmpty())
       m_shell->addSettingsPage(entry.id, entry.icon, entry.title(), entry.page);

@@ -17,6 +17,8 @@
 #include "gui/settings/SettingsBinder.h"
 #include "gui/settings/SettingsPage.h"
 #include "gui/settings/SettingsPages.h"
+#include "gui/settings/StartupCard.h"
+#include "gui/startup/StartupRegistration.h"
 #include "gui/style/AccessibleInterfaces.h"
 #include "gui/style/Appearance.h"
 #include "gui/style/DeskflowStyle.h"
@@ -45,7 +47,11 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 
+#include <memory>
+#include <optional>
+
 using namespace deskflow::gui::settings;
+using namespace deskflow::gui::startup;
 
 namespace {
 
@@ -104,6 +110,48 @@ QString stored(const QString &key)
 {
   QSettings file(Settings::settingsFile(), QSettings::IniFormat);
   return file.value(key).toString();
+}
+
+class FakeStartupRegistration final : public StartupRegistration
+{
+public:
+  StartupRegistrationStatus current{StartupRegistrationState::Disabled, {}};
+  std::optional<StartupRegistrationStatus> nextResult;
+  QList<bool> requests;
+  mutable int statusCalls = 0;
+  bool systemSettingsOpened = false;
+
+  StartupRegistrationStatus status() const override
+  {
+    ++statusCalls;
+    return current;
+  }
+
+  StartupRegistrationStatus setEnabled(bool enabled) override
+  {
+    requests.append(enabled);
+    if (nextResult) {
+      const auto result = *nextResult;
+      if (result.successful())
+        current = result;
+      return result;
+    }
+    current = {enabled ? StartupRegistrationState::Enabled : StartupRegistrationState::Disabled, {}};
+    return current;
+  }
+
+  bool openSystemSettings() override
+  {
+    systemSettingsOpened = true;
+    return true;
+  }
+};
+
+StartupCardDependencies startupDependencies(const std::shared_ptr<FakeStartupRegistration> &registration)
+{
+  StartupCardDependencies dependencies;
+  dependencies.registration = registration;
+  return dependencies;
 }
 
 QByteArray settingsFileContent()
@@ -170,6 +218,7 @@ void forgetAll()
   Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale);
   Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen);
   Settings::setValue(Settings::Gui::InputIndicatorTone);
+  Settings::setValue(Settings::Gui::ResumeSharingAtStartup);
   Settings::setValue(Settings::Core::CoreMode);
 }
 
@@ -209,6 +258,109 @@ void SettingsPagesTests::pages_updateCard_keepsStartupChoiceAndOffersOneManualCh
   QSignalSpy requested(&pages, &SettingsPages::checkForUpdatesRequested);
   QTest::mouseClick(button, Qt::LeftButton);
   QCOMPARE(requested.count(), 1);
+}
+
+void SettingsPagesTests::pages_startupCardHasBothChoicesAndResumeDefaultsOn()
+{
+  auto fake = std::make_shared<FakeStartupRegistration>();
+  SettingsPages pages(nullptr, {}, startupDependencies(fake));
+  auto *general = pages.page(SettingsPages::generalId());
+  auto *card = general->findChild<SettingCard *>(QStringLiteral("cardStartup"));
+  QVERIFY(card);
+  QVERIFY(general->cards().contains(card));
+
+  auto *login = must<ToggleSwitch>(pages, "cbStartAtLogin");
+  auto *resume = must<ToggleSwitch>(pages, "cbResumeSharingAtStartup");
+  QVERIFY(!login->isChecked());
+  QVERIFY(resume->isChecked());
+  QCOMPARE(Settings::value(Settings::Gui::ResumeSharingAtStartup).toBool(), true);
+
+  resume->setChecked(false);
+  QCOMPARE(Settings::value(Settings::Gui::ResumeSharingAtStartup).toBool(), false);
+  QVERIFY(pages.binder()->keys().contains(Settings::Gui::ResumeSharingAtStartup));
+  QCOMPARE(
+      effectOf(Settings::Gui::ResumeSharingAtStartup),
+      std::optional<Effect>(Effect::Live)
+  );
+}
+
+void SettingsPagesTests::pages_startupCardReadsActualRegistrationOnShowAndAfterChanges()
+{
+  auto fake = std::make_shared<FakeStartupRegistration>();
+  SettingsPages pages(nullptr, {}, startupDependencies(fake));
+  auto *login = must<ToggleSwitch>(pages, "cbStartAtLogin");
+  const auto callsAfterBuild = fake->statusCalls;
+
+  fake->current.state = StartupRegistrationState::Enabled;
+  pages.page(SettingsPages::generalId())->show();
+  QCoreApplication::processEvents();
+  QVERIFY(login->isChecked());
+  QVERIFY(fake->statusCalls > callsAfterBuild);
+
+  login->setChecked(false);
+  QCOMPARE(fake->requests.constLast(), false);
+  QVERIFY(!login->isChecked());
+  login->setChecked(true);
+  QCOMPARE(fake->requests.constLast(), true);
+  QVERIFY(login->isChecked());
+}
+
+void SettingsPagesTests::pages_startupCardRollsBackFailureAndShowsWarning()
+{
+  auto fake = std::make_shared<FakeStartupRegistration>();
+  auto dependencies = startupDependencies(fake);
+  QString warning;
+  dependencies.warning = [&warning](const StartupRegistrationStatus &status) {
+    warning = status.message;
+    return false;
+  };
+  SettingsPages pages(nullptr, {}, dependencies);
+  auto *login = must<ToggleSwitch>(pages, "cbStartAtLogin");
+
+  fake->nextResult =
+      StartupRegistrationStatus{StartupRegistrationState::Failed, QStringLiteral("Could not write the login item.")};
+  login->setChecked(true);
+
+  QVERIFY(!login->isChecked());
+  QCOMPARE(warning, QStringLiteral("Could not write the login item."));
+  QCOMPARE(fake->requests, QList<bool>{true});
+}
+
+void SettingsPagesTests::pages_startupCardKeepsApprovalPendingAndCanOpenSettings()
+{
+  auto fake = std::make_shared<FakeStartupRegistration>();
+  auto dependencies = startupDependencies(fake);
+  bool warned = false;
+  auto warnedState = StartupRegistrationState::Disabled;
+  dependencies.warning = [&warned, &warnedState](const StartupRegistrationStatus &status) -> bool {
+    warnedState = status.state;
+    warned = true;
+    return true;
+  };
+  SettingsPages pages(nullptr, {}, dependencies);
+  auto *login = must<ToggleSwitch>(pages, "cbStartAtLogin");
+
+  fake->nextResult = StartupRegistrationStatus{
+      StartupRegistrationState::RequiresApproval, QStringLiteral("Approve Deskflow in Login Items.")
+  };
+  login->setChecked(true);
+
+  QVERIFY(login->isChecked());
+  QVERIFY(warned);
+  QCOMPARE(warnedState, StartupRegistrationState::RequiresApproval);
+  QVERIFY(fake->systemSettingsOpened);
+}
+
+void SettingsPagesTests::pages_startupCardDisablesUnsupportedRegistration()
+{
+  auto fake = std::make_shared<FakeStartupRegistration>();
+  fake->current = {
+      StartupRegistrationState::Unsupported, QStringLiteral("No login registration is available.")
+  };
+  SettingsPages pages(nullptr, {}, startupDependencies(fake));
+  auto *login = must<ToggleSwitch>(pages, "cbStartAtLogin");
+  QVERIFY(!login->isChecked());
+  QVERIFY(!login->isEnabled());
 }
 
 void SettingsPagesTests::pages_theWindowFrameIsChosenWithOneSwitch_whichSaysTheFrameOfTheNewLook()
