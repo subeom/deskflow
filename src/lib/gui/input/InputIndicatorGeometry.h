@@ -469,6 +469,11 @@ InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState
 InputIndicatorCatPoseTransitionMicroFrame
 inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool transitionActive);
 
+InputIndicatorPoint inputIndicatorCatPoseTransitionMicroOffset(
+    const InputIndicatorCatPose &pose, InputIndicatorPoint sourcePoint,
+    const InputIndicatorCatPoseTransitionMicroFrame &microFrame, bool idleEndpoint
+);
+
 InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
     const InputIndicatorCatPoseTransitionState &state, InputIndicatorMotionState targetState, double targetMotionPhase,
     double nowMilliseconds, bool reducedMotion

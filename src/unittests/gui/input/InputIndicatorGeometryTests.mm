@@ -13977,6 +13977,57 @@ void InputIndicatorGeometryTests::catPoseTransitionMicroMotionsCoverEveryQuarter
   }
 }
 
+void InputIndicatorGeometryTests::catPoseTransitionMicroMotionsWarpApprovedRegionsOnly()
+{
+  const auto movingPose = inputIndicatorCatPose(InputIndicatorMotionState::Walk, 0.25, false);
+  const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+  const InputIndicatorPoint frontPaw{
+      .x = 19.0,
+      .y = 4.0,
+  };
+  const InputIndicatorPoint upperBody{
+      .x = 15.0,
+      .y = 11.0,
+  };
+  const InputIndicatorPoint head{
+      .x = 18.5,
+      .y = 15.0,
+  };
+  const auto microAtProgress = [](double progress) {
+    return transitionStepAtSample(progress, true, InputIndicatorMotionState::Walk, 0.25).frame.micro;
+  };
+
+  for (const auto *pose : {&movingPose, &idlePose}) {
+    const bool idle = pose == &idlePose;
+    const auto pawMicro = microAtProgress(0.0625);
+    const auto turnMicro = microAtProgress(0.125);
+    const auto headMicro = microAtProgress(0.1875);
+    const auto pawOffset = inputIndicatorCatPoseTransitionMicroOffset(*pose, frontPaw, pawMicro, idle);
+    const auto upperOffset = inputIndicatorCatPoseTransitionMicroOffset(*pose, upperBody, turnMicro, idle);
+    const auto headOffset = inputIndicatorCatPoseTransitionMicroOffset(*pose, head, headMicro, idle);
+    QVERIFY(std::hypot(pawOffset.x, pawOffset.y) > 0.08);
+    QVERIFY(std::hypot(upperOffset.x, upperOffset.y) > 0.10);
+    QVERIFY(std::hypot(headOffset.x, headOffset.y) > 0.08);
+    QVERIFY(std::abs(pawOffset.x) <= 0.70);
+    QVERIFY(std::abs(pawOffset.y) <= 0.70);
+    QVERIFY(std::abs(upperOffset.x) <= 0.55);
+    QVERIFY(std::abs(upperOffset.y) <= 0.55);
+    QVERIFY(std::abs(headOffset.x) <= 0.45);
+    QVERIFY(std::abs(headOffset.y) <= 0.45);
+  }
+
+  for (const double progress : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+    const auto frame = microAtProgress(progress);
+    for (const auto &pose : {movingPose, idlePose}) {
+      for (const auto &point : {frontPaw, upperBody, head}) {
+        const auto offset = inputIndicatorCatPoseTransitionMicroOffset(pose, point, frame, false);
+        QCOMPARE(offset.x, 0.0);
+        QCOMPARE(offset.y, 0.0);
+      }
+    }
+  }
+}
+
 void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames()
 {
   const InputIndicatorPoint movingHead{

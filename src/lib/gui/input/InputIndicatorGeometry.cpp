@@ -1359,7 +1359,7 @@ inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool trans
 
   constexpr double pawAmplitude[] = {0.78, -0.50, 0.30};
   constexpr double turnAmplitude[] = {0.38, -0.62, 0.52};
-  constexpr double headAmplitude[] = {0.24, 0.48, -0.78};
+  constexpr double headAmplitude[] = {0.36, 0.48, -0.78};
   frame.quarter = static_cast<unsigned char>(std::min<int>(2, static_cast<int>(frame.canonicalProgress * 4.0)));
   frame.localProgress = frame.canonicalProgress * 4.0 - frame.quarter;
   frame.subphase = static_cast<unsigned char>(std::min<int>(3, static_cast<int>(frame.localProgress * 4.0 + 1e-9)));
@@ -1369,6 +1369,52 @@ inputIndicatorCatPoseTransitionMicroFrameForWeight(double idleWeight, bool trans
   frame.active =
       std::abs(frame.pawHaunch) > 1e-9 || std::abs(frame.upperTurn) > 1e-9 || std::abs(frame.headAlign) > 1e-9;
   return frame;
+}
+
+double
+inputIndicatorCatPoseTransitionRectWeight(InputIndicatorPoint point, const InputIndicatorRect &rect, double feather)
+{
+  if (!finitePoint(point) || !std::isfinite(feather) || feather <= 0) {
+    return 0;
+  }
+  const double left = smoothstep01((point.x - (rect.x - feather)) / feather);
+  const double right = smoothstep01((rect.x + rect.width + feather - point.x) / feather);
+  const double bottom = smoothstep01((point.y - (rect.y - feather)) / feather);
+  const double top = smoothstep01((rect.y + rect.height + feather - point.y) / feather);
+  return std::clamp(left * right * bottom * top, 0.0, 1.0);
+}
+
+InputIndicatorPoint inputIndicatorCatPoseTransitionMicroOffset(
+    const InputIndicatorCatPose &pose, InputIndicatorPoint sourcePoint,
+    const InputIndicatorCatPoseTransitionMicroFrame &microFrame, bool idleEndpoint
+)
+{
+  if (!microFrame.active || !finitePoint(sourcePoint)) {
+    return {};
+  }
+  const double frontPawWeight = inputIndicatorCatPoseTransitionRectWeight(sourcePoint, pose.frontPawBounds, 0.55);
+  const double rearPawWeight = inputIndicatorCatPoseTransitionRectWeight(sourcePoint, pose.rearPawBounds, 0.55);
+  const double pawWeight = std::max(frontPawWeight, rearPawWeight);
+  const double torsoWeight = inputIndicatorCatPoseTransitionRectWeight(sourcePoint, pose.torsoBounds, 0.75);
+  const double headWeight = inputIndicatorCatPoseTransitionRectWeight(sourcePoint, pose.headBounds, 0.50);
+  const double centerX = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0;
+  const double lowerBodyWeight = torsoWeight * (1.0 - smoothstep01((sourcePoint.y - 5.0) / 7.0));
+  const double upperBodyWeight = torsoWeight * smoothstep01((sourcePoint.y - 7.0) / 6.0);
+  const double side = sourcePoint.x < centerX ? -1.0 : 1.0;
+  const double pawDirection = idleEndpoint ? side : -side;
+
+  InputIndicatorPoint offset;
+  offset.x += pawWeight * 0.45 * microFrame.pawHaunch * pawDirection;
+  offset.y += pawWeight * 0.55 * std::abs(microFrame.pawHaunch);
+  offset.y -= lowerBodyWeight * 0.35 * std::abs(microFrame.pawHaunch);
+  offset.x += upperBodyWeight * 0.45 * microFrame.upperTurn;
+  offset.y += upperBodyWeight * 0.25 * microFrame.upperTurn * side;
+  offset.x += headWeight * 0.40 * microFrame.headAlign;
+  offset.y -= headWeight * 0.18 * microFrame.headAlign;
+  return {
+      .x = std::clamp(offset.x, -1.0, 1.0),
+      .y = std::clamp(offset.y, -1.0, 1.0),
+  };
 }
 
 InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
