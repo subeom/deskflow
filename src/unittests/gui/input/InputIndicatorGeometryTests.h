@@ -125,6 +125,12 @@ private Q_SLOTS:
   void companionMotionStateKeepsMovingForSettleDelay();
   void companionMotionPhaseWrapsPerState();
   void companionMotionPoseHonorsBounds();
+  void catPoseTransitionReachesBothEndpoints();
+  void catPoseTransitionReversesWithoutJump();
+  void catPoseTransitionReducedAndIdleMotionReset();
+  void catPoseTransitionHasDistinctIntermediateFrames();
+  void catPoseTransitionKeepsGlyphInsideAndPanelAnchored();
+  void catPanelPoseTransitionReversesAtSameAnchor();
   void companionMotionFrameIntervalsStayLowDuty();
   void followerCatchesUpWithoutOvershoot();
   void followerCapsTrailingLag();

@@ -296,32 +296,21 @@ void drawCompanionHalo(
 }
 
 NSBezierPath *catArtworkPath(
-    const InputIndicatorCatPose &pose,
-    std::span<const MacInputIndicatorCatPathCommand> commands,
-    const InputIndicatorCatIdleTailFrame &tailFrame,
-    const InputIndicatorCatStartleFrame &startleFrame,
-    InputIndicatorCatArtworkPart part,
-    bool facesRight,
-    double facingScaleX,
-    double bodyHeadingRadians,
-    const InputIndicatorCatIdleLookBackFrame &lookBackFrame
+    const InputIndicatorCatPose &pose, std::span<const MacInputIndicatorCatPathCommand> commands,
+    const InputIndicatorCatIdleTailFrame &tailFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    InputIndicatorCatArtworkPart part, bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
+    const InputIndicatorCatPoseTransitionFrame *transitionFrame = nullptr, bool idleEndpoint = false
 )
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, part,
-                         facesRight, facingScaleX,
-                         bodyHeadingRadians](double x, double y) {
-    return inputIndicatorCatArtworkPoint(
-        pose,
-        {.x = x, .y = y},
-        tailFrame,
-        startleFrame,
-        part,
-        facesRight,
-        facingScaleX,
-        bodyHeadingRadians,
+  const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, transitionFrame, idleEndpoint, part,
+                         facesRight, facingScaleX, bodyHeadingRadians](double x, double y) {
+    const auto point = inputIndicatorCatArtworkPoint(
+        pose, {.x = x, .y = y}, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians,
         lookBackFrame
     );
+    return transitionFrame ? inputIndicatorCatPoseTransitionPoint(point, *transitionFrame, idleEndpoint) : point;
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -357,20 +346,54 @@ NSBezierPath *catArtworkPath(
   return path;
 }
 
+InputIndicatorPoint catPoseTransitionGlyphCenter(
+    const InputIndicatorCatPose &movingPose, const InputIndicatorCatPose &idlePose,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame
+)
+{
+  const InputIndicatorCatIdleLookBackFrame transitionLookBack;
+  const auto transformedCenter = [&](const InputIndicatorCatPose &pose, bool idleEndpoint) {
+    const InputIndicatorPoint center{
+        .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
+        .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
+    };
+    const auto artworkPoint = inputIndicatorCatArtworkPoint(
+        pose, center, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
+        bodyHeadingRadians, transitionLookBack
+    );
+    return inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
+  };
+  const auto movingCenter = transformedCenter(movingPose, false);
+  const auto idleCenter = transformedCenter(idlePose, true);
+  return {
+      .x = movingCenter.x + (idleCenter.x - movingCenter.x) * transitionFrame.idleWeight,
+      .y = movingCenter.y + (idleCenter.y - movingCenter.y) * transitionFrame.idleWeight,
+  };
+}
+
+NSBezierPath *catPoseTransitionBridge(
+    const InputIndicatorCatPose &movingPose, const InputIndicatorCatPose &idlePose,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame
+)
+{
+  const auto center = catPoseTransitionGlyphCenter(
+      movingPose, idlePose, idleTailFrame, startleFrame, facesRight, facingScaleX, bodyHeadingRadians, transitionFrame
+  );
+  return [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(center.x - 5.5, center.y - 5.0, 11.0, 10.0)
+                                         xRadius:3.0
+                                         yRadius:3.0];
+}
+
 void drawCat(
-    NSRect bounds, NSColor *fill, NSColor *edge,
-    InputIndicatorMotionState motionState,
-    double motionPhase,
-    bool reducedMotion,
-    bool facesRight,
-    double facingScaleX,
-    double bodyHeadingRadians,
-    const InputIndicatorCatIdleTailFrame &idleTailFrame,
-    const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
-    const InputIndicatorCatStartleFrame &startleFrame,
-    deskflow::input::InputIndicatorSource reactionSource,
-    InputIndicatorTone tone,
-    MacInputIndicatorRenderAlpha alpha
+    NSRect bounds, NSColor *fill, NSColor *edge, InputIndicatorMotionState motionState, double motionPhase,
+    bool reducedMotion, bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
+    const InputIndicatorCatPoseTransitionFrame &poseTransitionFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    deskflow::input::InputIndicatorSource reactionSource, InputIndicatorTone tone, MacInputIndicatorRenderAlpha alpha
 )
 {
   (void)bounds;
@@ -384,29 +407,65 @@ void drawCat(
   const auto artwork =
       macInputIndicatorCatArtwork(pose.artworkFrame);
 
-  NSBezierPath *far =
-      catArtworkPath(
-          pose,
-          artwork.far,
-          idleTailFrame,
-          startleFrame,
-          InputIndicatorCatArtworkPart::Far,
-          facesRight,
-          facingScaleX,
-          bodyHeadingRadians,
-          lookBackFrame
+  NSBezierPath *far = [NSBezierPath bezierPath];
+  NSBezierPath *near = [NSBezierPath bezierPath];
+  NSBezierPath *movingFar = nil;
+  NSBezierPath *idleFar = nil;
+  NSBezierPath *movingNear = nil;
+  NSBezierPath *idleNear = nil;
+  NSBezierPath *transitionBridge = nil;
+  bool movingEndpoint = false;
+  bool idleEndpoint = false;
+  if (poseTransitionFrame.active) {
+    movingEndpoint = poseTransitionFrame.idleWeight <= 1e-9;
+    idleEndpoint = poseTransitionFrame.idleWeight >= 1.0 - 1e-9;
+    const auto movingPose =
+        inputIndicatorCatPose(poseTransitionFrame.movingState, poseTransitionFrame.movingPhase, reducedMotion);
+    const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+    const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, reducedMotion);
+    const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+    const InputIndicatorCatIdleLookBackFrame transitionLookBack;
+    movingFar = catArtworkPath(
+        movingPose, movingArtwork.far, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight,
+        facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, false
+    );
+    idleFar = catArtworkPath(
+        idlePose, idleArtwork.far, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight,
+        facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, true
+    );
+    movingNear = catArtworkPath(
+        movingPose, movingArtwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+        facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, false
+    );
+    idleNear = catArtworkPath(
+        idlePose, idleArtwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+        facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, true
+    );
+    if (!idleEndpoint) {
+      [far appendBezierPath:movingFar];
+      [near appendBezierPath:movingNear];
+    }
+    if (!movingEndpoint) {
+      [far appendBezierPath:idleFar];
+      [near appendBezierPath:idleNear];
+    }
+    if (!movingEndpoint && !idleEndpoint) {
+      transitionBridge = catPoseTransitionBridge(
+          movingPose, idlePose, idleTailFrame, startleFrame, facesRight, facingScaleX, bodyHeadingRadians,
+          poseTransitionFrame
       );
-  NSBezierPath *near = catArtworkPath(
-      pose,
-      artwork.near,
-      idleTailFrame,
-      startleFrame,
-      InputIndicatorCatArtworkPart::Near,
-      facesRight,
-      facingScaleX,
-      bodyHeadingRadians,
-      lookBackFrame
-  );
+      [near appendBezierPath:transitionBridge];
+    }
+  } else {
+    far = catArtworkPath(
+        pose, artwork.far, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight, facingScaleX,
+        bodyHeadingRadians, lookBackFrame
+    );
+    near = catArtworkPath(
+        pose, artwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
+        bodyHeadingRadians, lookBackFrame
+    );
+  }
   NSBezierPath *silhouette =
       [NSBezierPath bezierPath];
   appendPath(silhouette, far);
@@ -428,8 +487,23 @@ void drawCat(
   CGContextSetAlpha(context, alpha.body);
   CGContextBeginTransparencyLayer(context, nil);
   CGContextSetAlpha(context, 1.0);
-  fillSilhouette(far, farFill, opaqueEdge);
-  fillSilhouette(near, opaqueFill, opaqueEdge);
+  if (poseTransitionFrame.active) {
+    if (movingEndpoint || idleEndpoint) {
+      fillSilhouette(far, farFill, opaqueEdge);
+      fillSilhouette(near, opaqueFill, opaqueEdge);
+    } else {
+      [farFill setFill];
+      [movingFar fill];
+      [idleFar fill];
+      [opaqueFill setFill];
+      [movingNear fill];
+      [idleNear fill];
+      [transitionBridge fill];
+    }
+  } else {
+    fillSilhouette(far, farFill, opaqueEdge);
+    fillSilhouette(near, opaqueFill, opaqueEdge);
+  }
   CGContextEndTransparencyLayer(context);
   CGContextRestoreGState(context);
 }
@@ -517,49 +591,66 @@ void drawTurtle(
 }
 
 void drawLanguageGlyph(
-    InputIndicatorCompanion companion,
-    deskflow::input::InputIndicatorSource previousSource,
-    deskflow::input::InputIndicatorSource source,
-    double transitionProgress,
-    InputIndicatorTone tone,
-    MacInputIndicatorRenderAlpha alpha,
-    InputIndicatorMotionState motionState,
-    double motionPhase,
-    bool reducedMotion,
-    bool facesRight,
-    double facingScaleX,
-    double bodyHeadingRadians,
-    const InputIndicatorCatIdleTailFrame &idleTailFrame,
-    const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
-    const InputIndicatorCatStartleFrame &startleFrame
+    InputIndicatorCompanion companion, deskflow::input::InputIndicatorSource previousSource,
+    deskflow::input::InputIndicatorSource source, double transitionProgress, InputIndicatorTone tone,
+    MacInputIndicatorRenderAlpha alpha, InputIndicatorMotionState motionState, double motionPhase, bool reducedMotion,
+    bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
+    const InputIndicatorCatPoseTransitionFrame &poseTransitionFrame, const InputIndicatorCatStartleFrame &startleFrame
 )
 {
   const auto model =
       macInputIndicatorRenderModel(companion);
   auto bounds = model.languageBounds;
   NSBezierPath *silhouette = nil;
+  bool centerTransformed = false;
   if (companion == InputIndicatorCompanion::Cat) {
-    const auto pose = inputIndicatorCatPose(
-        motionState,
-        motionState == InputIndicatorMotionState::Idle
-            ? 0
-            : motionPhase,
-        reducedMotion
-    );
-    bounds = pose.innerLanguageBounds;
-    const auto artwork =
-        macInputIndicatorCatArtwork(pose.artworkFrame);
-    silhouette = catArtworkPath(
-        pose,
-        artwork.near,
-        idleTailFrame,
-        startleFrame,
-        InputIndicatorCatArtworkPart::Near,
-        facesRight,
-        facingScaleX,
-        bodyHeadingRadians,
-        lookBackFrame
-    );
+    if (poseTransitionFrame.active) {
+      const auto movingPose =
+          inputIndicatorCatPose(poseTransitionFrame.movingState, poseTransitionFrame.movingPhase, reducedMotion);
+      const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, reducedMotion);
+      const InputIndicatorCatIdleLookBackFrame transitionLookBack;
+      if (poseTransitionFrame.idleWeight <= 1e-9) {
+        const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+        silhouette = catArtworkPath(
+            movingPose, movingArtwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+            facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, false
+        );
+      } else if (poseTransitionFrame.idleWeight >= 1.0 - 1e-9) {
+        const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+        silhouette = catArtworkPath(
+            idlePose, idleArtwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+            facingScaleX, bodyHeadingRadians, transitionLookBack, &poseTransitionFrame, true
+        );
+      } else {
+        silhouette = catPoseTransitionBridge(
+            movingPose, idlePose, idleTailFrame, startleFrame, facesRight, facingScaleX, bodyHeadingRadians,
+            poseTransitionFrame
+        );
+      }
+      const auto center = catPoseTransitionGlyphCenter(
+          movingPose, idlePose, idleTailFrame, startleFrame, facesRight, facingScaleX, bodyHeadingRadians,
+          poseTransitionFrame
+      );
+      const double glyphScale = 1.0 - 0.10 * std::sin(M_PI * std::clamp(poseTransitionFrame.idleWeight, 0.0, 1.0));
+      bounds = {
+          .x = center.x - 4.0 * glyphScale,
+          .y = center.y - 3.5 * glyphScale,
+          .width = 8.0 * glyphScale,
+          .height = 7.0 * glyphScale,
+      };
+      centerTransformed = true;
+    } else {
+      const auto pose = inputIndicatorCatPose(
+          motionState, motionState == InputIndicatorMotionState::Idle ? 0 : motionPhase, reducedMotion
+      );
+      bounds = pose.innerLanguageBounds;
+      const auto artwork = macInputIndicatorCatArtwork(pose.artworkFrame);
+      silhouette = catArtworkPath(
+          pose, artwork.near, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
+          bodyHeadingRadians, lookBackFrame
+      );
+    }
   } else if (
       companion ==
       InputIndicatorCompanion::Dog) {
@@ -597,20 +688,12 @@ void drawLanguageGlyph(
       .x = bounds.x + bounds.width / 2.0,
       .y = bounds.y + bounds.height / 2.0,
   };
-  const auto transformedLabelCenter =
-      inputIndicatorCompanionBodyPoint(
-          companion,
-          labelCenter,
-          facesRight,
-          facingScaleX,
-          bodyHeadingRadians
-      );
-  bounds.x =
-      transformedLabelCenter.x -
-      bounds.width / 2.0;
-  bounds.y =
-      transformedLabelCenter.y -
-      bounds.height / 2.0;
+  if (!centerTransformed) {
+    const auto transformedLabelCenter =
+        inputIndicatorCompanionBodyPoint(companion, labelCenter, facesRight, facingScaleX, bodyHeadingRadians);
+    bounds.x = transformedLabelCenter.x - bounds.width / 2.0;
+    bounds.y = transformedLabelCenter.y - bounds.height / 2.0;
+  }
   const NSRect labelBounds = NSMakeRect(
       bounds.x,
       bounds.y,
@@ -618,77 +701,48 @@ void drawLanguageGlyph(
       bounds.height
   );
 
-  const auto drawLabel =
-      [motionState, tone, labelBounds, bounds,
-       alpha, silhouette](
-          deskflow::input::InputIndicatorSource labelSource,
-          double transitionAlpha
-      ) {
-        NSString *label = indicatorLabel(labelSource);
-        if (!label || transitionAlpha <= 0) {
-          return;
-        }
+  const auto drawLabel = [motionState, tone, labelBounds, bounds, alpha, silhouette, poseTransitionFrame](
+                             deskflow::input::InputIndicatorSource labelSource, double transitionAlpha
+                         ) {
+    NSString *label = indicatorLabel(labelSource);
+    if (!label || transitionAlpha <= 0) {
+      return;
+    }
 
-        const auto preference =
-            macInputIndicatorLabelPreference(
-                labelSource, motionState
-            );
-        double pointSize = preference.pointSize;
-        std::optional<MacInputIndicatorLabelLayout> layout;
-        bool stable = false;
-        for (int attempt = 0; attempt < 5; ++attempt) {
-          NSFont *font =
-              [NSFont systemFontOfSize:pointSize
-                                weight:NSFontWeightSemibold];
-          const auto measured =
-              macInputIndicatorCoreTextLabelMeasurement(
-                  label, font
-              );
-          if (!measured) {
-            return;
-          }
-          layout = macInputIndicatorFitLabelInkLayout(
-              pointSize,
-              preference.minimumPointSize,
-              bounds,
-              measured->ink
-          );
-          if (!layout) {
-            return;
-          }
-          if (std::abs(
-                  layout->fontSize - pointSize
-              ) < 0.01) {
-            stable = true;
-            break;
-          }
-          pointSize = layout->fontSize;
-        }
-        if (!stable || !layout) {
-          return;
-        }
+    const auto preference = poseTransitionFrame.active
+                                ? macInputIndicatorCatPoseTransitionLabelPreference(labelSource, poseTransitionFrame)
+                                : macInputIndicatorLabelPreference(labelSource, motionState);
+    double pointSize = preference.pointSize;
+    std::optional<MacInputIndicatorLabelLayout> layout;
+    bool stable = false;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+      NSFont *font = [NSFont systemFontOfSize:pointSize weight:NSFontWeightSemibold];
+      const auto measured = macInputIndicatorCoreTextLabelMeasurement(label, font);
+      if (!measured) {
+        return;
+      }
+      layout = macInputIndicatorFitLabelInkLayout(pointSize, preference.minimumPointSize, bounds, measured->ink);
+      if (!layout) {
+        return;
+      }
+      if (std::abs(layout->fontSize - pointSize) < 0.01) {
+        stable = true;
+        break;
+      }
+      pointSize = layout->fontSize;
+    }
+    if (!stable || !layout) {
+      return;
+    }
 
-        NSFont *font =
-            [NSFont systemFontOfSize:layout->fontSize
-                              weight:NSFontWeightSemibold];
-        NSColor *color =
-            indicatorGlyphColor(
-                labelSource,
-                tone,
-                alpha.detail * transitionAlpha
-            );
-        [NSGraphicsContext saveGraphicsState];
-        [silhouette addClip];
-        [[NSBezierPath bezierPathWithRect:labelBounds] addClip];
-        macInputIndicatorDrawCoreTextLabel(
-            [[NSGraphicsContext currentContext] CGContext],
-            label,
-            font,
-            color,
-            *layout
-        );
-        [NSGraphicsContext restoreGraphicsState];
-      };
+    NSFont *font = [NSFont systemFontOfSize:layout->fontSize weight:NSFontWeightSemibold];
+    NSColor *color = indicatorGlyphColor(labelSource, tone, alpha.detail * transitionAlpha);
+    [NSGraphicsContext saveGraphicsState];
+    [silhouette addClip];
+    [[NSBezierPath bezierPathWithRect:labelBounds] addClip];
+    macInputIndicatorDrawCoreTextLabel([[NSGraphicsContext currentContext] CGContext], label, font, color, *layout);
+    [NSGraphicsContext restoreGraphicsState];
+  };
   if (previousSource != source) {
     drawLabel(previousSource, 1.0 - transitionProgress);
   }
@@ -745,6 +799,12 @@ void drawLanguageGlyph(
 @property(nonatomic) BOOL catIdleLookBackActive;
 @property(nonatomic) BOOL catIdleLookBackDirectionRight;
 @property(nonatomic) BOOL catIdleLookBackTailActive;
+@property(nonatomic) BOOL catPoseTransitionActive;
+@property(nonatomic) double catPoseTransitionProgress;
+@property(nonatomic) double catPoseTransitionIdleWeight;
+@property(nonatomic) NSInteger catPoseTransitionMovingState;
+@property(nonatomic) double catPoseTransitionMovingPhase;
+@property(nonatomic) BOOL catPoseTransitionTargetIdle;
 @property(nonatomic) BOOL catStartleActive;
 @property(nonatomic) BOOL catStartlePending;
 @property(nonatomic) NSInteger catStartleLatestSource;
@@ -831,6 +891,14 @@ void drawLanguageGlyph(
           .haloAlpha =
               self.catStartleHaloAlpha,
       };
+  const deskflow::gui::input::InputIndicatorCatPoseTransitionFrame poseTransitionFrame{
+      .active = static_cast<bool>(self.catPoseTransitionActive),
+      .progress = self.catPoseTransitionProgress,
+      .idleWeight = self.catPoseTransitionIdleWeight,
+      .movingState = static_cast<deskflow::gui::input::InputIndicatorMotionState>(self.catPoseTransitionMovingState),
+      .movingPhase = self.catPoseTransitionMovingPhase,
+      .targetIdle = static_cast<bool>(self.catPoseTransitionTargetIdle),
+  };
   const auto alpha = deskflow::gui::input::
       macInputIndicatorRenderAlpha(
           static_cast<int>(std::lround(self.opacity * 100.0))
@@ -880,21 +948,9 @@ void drawLanguageGlyph(
   switch (companion) {
   case deskflow::gui::input::InputIndicatorCompanion::Cat:
     deskflow::gui::input::drawCat(
-        bounds, silhouetteFill, silhouetteEdge,
-        motionState,
-        self.motionPhase,
-        self.reducedMotion,
-        self.facesRight,
-        self.facingScaleX,
-        self.catBodyHeadingRadians,
-        idleTailFrame,
-        lookBackFrame,
-        startleFrame,
-        static_cast<deskflow::input::InputIndicatorSource>(
-            self.catStartleLatestSource
-        ),
-        tone,
-        alpha
+        bounds, silhouetteFill, silhouetteEdge, motionState, self.motionPhase, self.reducedMotion, self.facesRight,
+        self.facingScaleX, self.catBodyHeadingRadians, idleTailFrame, lookBackFrame, poseTransitionFrame, startleFrame,
+        static_cast<deskflow::input::InputIndicatorSource>(self.catStartleLatestSource), tone, alpha
     );
     break;
   case deskflow::gui::input::InputIndicatorCompanion::Dog:
@@ -935,21 +991,9 @@ void drawLanguageGlyph(
     break;
   }
   deskflow::gui::input::drawLanguageGlyph(
-      companion,
-      previousSource,
-      source,
-      self.transitionProgress,
-      tone,
-      alpha,
-      motionState,
-      self.motionPhase,
-      self.reducedMotion,
-      self.facesRight,
-      self.facingScaleX,
-      self.catBodyHeadingRadians,
-      idleTailFrame,
-      lookBackFrame,
-      startleFrame
+      companion, previousSource, source, self.transitionProgress, tone, alpha, motionState, self.motionPhase,
+      self.reducedMotion, self.facesRight, self.facingScaleX, self.catBodyHeadingRadians, idleTailFrame, lookBackFrame,
+      poseTransitionFrame, startleFrame
   );
   [NSGraphicsContext restoreGraphicsState];
 }
@@ -1231,6 +1275,7 @@ struct MacInputIndicatorPanel::Impl
   double catLeanHeadingRadians = 0;
   InputIndicatorCompanionIdleMotionState
       idleTailMotionState;
+  InputIndicatorCatPoseTransitionState poseTransitionState;
   InputIndicatorCatIdleLookBackState
       idleLookBackState;
 };
@@ -1274,6 +1319,7 @@ bool MacInputIndicatorPanel::show(
     m_impl->idleGrowthState = {};
     m_impl->catLeanHeadingRadians = m_impl->facesRight ? 0.0 : M_PI;
     m_impl->idleLookBackState = {};
+    m_impl->poseTransitionState = {};
   } else if (reducedMotion) {
     m_impl->idleGrowthState = {};
   }
@@ -1354,6 +1400,15 @@ bool MacInputIndicatorPanel::show(
   m_impl->view.catIdleLookBackActive = NO;
   m_impl->view.catIdleLookBackDirectionRight = YES;
   m_impl->view.catIdleLookBackTailActive = NO;
+  m_impl->view.catPoseTransitionActive = NO;
+  m_impl->view.catPoseTransitionProgress = 1;
+  m_impl->view.catPoseTransitionIdleWeight = m_impl->motionState == InputIndicatorMotionState::Idle ? 1 : 0;
+  m_impl->view.catPoseTransitionMovingState = static_cast<NSInteger>(
+      m_impl->motionState == InputIndicatorMotionState::Run ? InputIndicatorMotionState::Run
+                                                            : InputIndicatorMotionState::Walk
+  );
+  m_impl->view.catPoseTransitionMovingPhase = 0;
+  m_impl->view.catPoseTransitionTargetIdle = m_impl->motionState == InputIndicatorMotionState::Idle ? YES : NO;
   m_impl->view.catStartleActive = NO;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
@@ -1655,8 +1710,21 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
           InputIndicatorMotionState::Idle &&
       (startleStep.frame.active ||
        startleStep.state.pending);
+  const bool poseTransitionReset = reducedMotion || startleStep.frame.active || startleStep.state.pending;
+  InputIndicatorCatPoseTransitionFrame poseTransitionFrame;
+  if (m_impl->companion == InputIndicatorCompanion::Cat) {
+    const auto poseTransitionStep = inputIndicatorCatPoseTransitionAdvance(
+        m_impl->poseTransitionState, m_impl->motionState, motionPhase, animationMilliseconds, poseTransitionReset
+    );
+    m_impl->poseTransitionState = poseTransitionStep.state;
+    poseTransitionFrame = poseTransitionStep.frame;
+  } else {
+    m_impl->poseTransitionState = {};
+  }
   InputIndicatorCatIdleTailFrame idleTailFrame;
-  if (startleSuspendsIdle) {
+  const bool idleAnimationSuspended =
+      startleSuspendsIdle || (poseTransitionFrame.active && m_impl->motionState == InputIndicatorMotionState::Idle);
+  if (idleAnimationSuspended) {
     if (!m_impl->idleTailPaused) {
       m_impl->idleTailPaused = true;
       m_impl->idleTailPauseStartedMilliseconds =
@@ -1688,9 +1756,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
     idleTailFrame = idleTailStep.frame;
   }
   InputIndicatorCatIdleLookBackFrame lookBackFrame;
-  if (m_impl->companion !=
-          InputIndicatorCompanion::Cat ||
-      startleSuspendsIdle) {
+  if (m_impl->companion != InputIndicatorCompanion::Cat || idleAnimationSuspended) {
     m_impl->idleLookBackState = {};
   } else {
     const auto lookBackStep =
@@ -1802,7 +1868,7 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
   }
   const bool animating = transitionProgress < 1.0 || idleGrowthStep.animating || followerDistance > kSettledDistance ||
                          distance(m_impl->motion) > kSettledDistance || startleStep.frame.active ||
-                         startleStep.state.pending || facingPose.turning;
+                         startleStep.state.pending || facingPose.turning || poseTransitionFrame.active;
   const bool startleAnimating =
       startleStep.frame.active ||
       startleStep.state.pending;
@@ -1811,10 +1877,10 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       (m_impl->motionState == InputIndicatorMotionState::Idle ||
        m_impl->motionState == InputIndicatorMotionState::Walk ||
        m_impl->motionState == InputIndicatorMotionState::Run);
-  const auto frameInterval =
-      transitionProgress < 1.0 || startleAnimating || facingPose.turning || idleGrowthStep.shrinking
-          ? 8
-          : inputIndicatorMotionFrameInterval(m_impl->motionState, reducedMotion);
+  const auto frameInterval = transitionProgress < 1.0 || startleAnimating || facingPose.turning ||
+                                     idleGrowthStep.shrinking || poseTransitionFrame.active
+                                 ? 8
+                                 : inputIndicatorMotionFrameInterval(m_impl->motionState, reducedMotion);
 
   constexpr double kRedrawTolerance = 0.0001;
   const bool viewNeedsDisplay =
@@ -1827,35 +1893,20 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       m_impl->view.catIdleTailMotion != static_cast<NSInteger>(idleTailFrame.motion) ||
       std::abs(m_impl->view.catIdleTailProgress - idleTailFrame.progress) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catIdleTailActive) != idleTailFrame.active ||
-      m_impl->view.catIdleLookBackPhase !=
-          static_cast<NSInteger>(
-              lookBackFrame.phase
-          ) ||
-      std::abs(
-          m_impl->view.catIdleLookBackProgress -
-          lookBackFrame.progress
-      ) > kRedrawTolerance ||
-      std::abs(
-          m_impl->view.catIdleLookBackAmount -
-          lookBackFrame.amount
-      ) > kRedrawTolerance ||
-      std::abs(
-          m_impl->view.catIdleLookBackHeadTilt -
-          lookBackFrame.headTilt
-      ) > kRedrawTolerance ||
-      std::abs(
-          m_impl->view.catIdleLookBackTailSway -
-          lookBackFrame.tailSway
-      ) > kRedrawTolerance ||
-      static_cast<bool>(
-          m_impl->view.catIdleLookBackActive
-      ) != lookBackFrame.active ||
-      static_cast<bool>(
-          m_impl->view.catIdleLookBackDirectionRight
-      ) != lookBackFrame.directionRight ||
-      static_cast<bool>(
-          m_impl->view.catIdleLookBackTailActive
-      ) != lookBackFrame.tailActive ||
+      m_impl->view.catIdleLookBackPhase != static_cast<NSInteger>(lookBackFrame.phase) ||
+      std::abs(m_impl->view.catIdleLookBackProgress - lookBackFrame.progress) > kRedrawTolerance ||
+      std::abs(m_impl->view.catIdleLookBackAmount - lookBackFrame.amount) > kRedrawTolerance ||
+      std::abs(m_impl->view.catIdleLookBackHeadTilt - lookBackFrame.headTilt) > kRedrawTolerance ||
+      std::abs(m_impl->view.catIdleLookBackTailSway - lookBackFrame.tailSway) > kRedrawTolerance ||
+      static_cast<bool>(m_impl->view.catIdleLookBackActive) != lookBackFrame.active ||
+      static_cast<bool>(m_impl->view.catIdleLookBackDirectionRight) != lookBackFrame.directionRight ||
+      static_cast<bool>(m_impl->view.catIdleLookBackTailActive) != lookBackFrame.tailActive ||
+      static_cast<bool>(m_impl->view.catPoseTransitionActive) != poseTransitionFrame.active ||
+      std::abs(m_impl->view.catPoseTransitionProgress - poseTransitionFrame.progress) > kRedrawTolerance ||
+      std::abs(m_impl->view.catPoseTransitionIdleWeight - poseTransitionFrame.idleWeight) > kRedrawTolerance ||
+      m_impl->view.catPoseTransitionMovingState != static_cast<NSInteger>(poseTransitionFrame.movingState) ||
+      std::abs(m_impl->view.catPoseTransitionMovingPhase - poseTransitionFrame.movingPhase) > kRedrawTolerance ||
+      static_cast<bool>(m_impl->view.catPoseTransitionTargetIdle) != poseTransitionFrame.targetIdle ||
       m_impl->view.facesRight != facingPose.facesRight ||
       std::abs(m_impl->view.facingScaleX - facingPose.horizontalScale) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catStartleActive) != startleStep.frame.active ||
@@ -1902,6 +1953,12 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       lookBackFrame.directionRight ? YES : NO;
   m_impl->view.catIdleLookBackTailActive =
       lookBackFrame.tailActive ? YES : NO;
+  m_impl->view.catPoseTransitionActive = poseTransitionFrame.active ? YES : NO;
+  m_impl->view.catPoseTransitionProgress = poseTransitionFrame.progress;
+  m_impl->view.catPoseTransitionIdleWeight = poseTransitionFrame.idleWeight;
+  m_impl->view.catPoseTransitionMovingState = static_cast<NSInteger>(poseTransitionFrame.movingState);
+  m_impl->view.catPoseTransitionMovingPhase = poseTransitionFrame.movingPhase;
+  m_impl->view.catPoseTransitionTargetIdle = poseTransitionFrame.targetIdle ? YES : NO;
   m_impl->view.facesRight = facingPose.facesRight;
   m_impl->view.facingScaleX =
       facingPose.horizontalScale;
@@ -1983,6 +2040,7 @@ void MacInputIndicatorPanel::hide()
   m_impl->idleTailMotionState.running = false;
   m_impl->idleTailPaused = false;
   m_impl->idleLookBackState = {};
+  m_impl->poseTransitionState = {};
   m_impl->catLeanHeadingRadians = m_impl->facesRight ? 0.0 : M_PI;
   m_impl->idleGrowthState = {};
   m_impl->lastPointerMovement = m_impl->clock();
@@ -2000,6 +2058,15 @@ void MacInputIndicatorPanel::hide()
   m_impl->view.catIdleLookBackActive = NO;
   m_impl->view.catIdleLookBackDirectionRight = YES;
   m_impl->view.catIdleLookBackTailActive = NO;
+  m_impl->view.catPoseTransitionActive = NO;
+  m_impl->view.catPoseTransitionProgress = 1;
+  m_impl->view.catPoseTransitionIdleWeight = m_impl->motionState == InputIndicatorMotionState::Idle ? 1 : 0;
+  m_impl->view.catPoseTransitionMovingState = static_cast<NSInteger>(
+      m_impl->motionState == InputIndicatorMotionState::Run ? InputIndicatorMotionState::Run
+                                                            : InputIndicatorMotionState::Walk
+  );
+  m_impl->view.catPoseTransitionMovingPhase = 0;
+  m_impl->view.catPoseTransitionTargetIdle = m_impl->motionState == InputIndicatorMotionState::Idle ? YES : NO;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
       static_cast<NSInteger>(

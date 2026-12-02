@@ -110,6 +110,24 @@ macInputIndicatorLabelPreference(
   };
 }
 
+inline constexpr MacInputIndicatorLabelPreference macInputIndicatorCatPoseTransitionLabelPreference(
+    deskflow::input::InputIndicatorSource source, const InputIndicatorCatPoseTransitionFrame &frame
+)
+{
+  const auto moving = macInputIndicatorLabelPreference(source, frame.movingState);
+  if (!frame.active) {
+    return macInputIndicatorLabelPreference(
+        source, frame.targetIdle ? InputIndicatorMotionState::Idle : frame.movingState
+    );
+  }
+  const auto idle = macInputIndicatorLabelPreference(source, InputIndicatorMotionState::Idle);
+  const double idleWeight = std::clamp(frame.idleWeight, 0.0, 1.0);
+  return {
+      .pointSize = moving.pointSize + (idle.pointSize - moving.pointSize) * idleWeight,
+      .minimumPointSize = moving.minimumPointSize + (idle.minimumPointSize - moving.minimumPointSize) * idleWeight,
+  };
+}
+
 inline std::optional<MacInputIndicatorLabelLayout>
 macInputIndicatorFitLabelInkLayout(
     double pointSize,

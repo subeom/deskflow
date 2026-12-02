@@ -70,6 +70,7 @@ inline constexpr double kInputIndicatorCatIdleLookBackGlanceMilliseconds = 500;
 inline constexpr double kInputIndicatorCatIdleLookBackReturnMilliseconds = 500;
 inline constexpr double kInputIndicatorCatIdleLookBackCycleMilliseconds = 6200;
 inline constexpr double kInputIndicatorCatIdleTailSwayCycleMilliseconds = 7200;
+inline constexpr double kInputIndicatorCatPoseTransitionDurationMilliseconds = 320;
 
 struct InputIndicatorIdleGrowthState
 {
@@ -168,6 +169,34 @@ struct InputIndicatorCatIdleLookBackStep
 {
   InputIndicatorCatIdleLookBackState state;
   InputIndicatorCatIdleLookBackFrame frame;
+};
+
+struct InputIndicatorCatPoseTransitionState
+{
+  bool initialized = false;
+  bool active = false;
+  bool targetIdle = false;
+  double idleWeight = 0;
+  double startedIdleWeight = 0;
+  double startedMilliseconds = 0;
+  InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk;
+  double movingPhase = 0;
+};
+
+struct InputIndicatorCatPoseTransitionFrame
+{
+  bool active = false;
+  double progress = 1;
+  double idleWeight = 0;
+  InputIndicatorMotionState movingState = InputIndicatorMotionState::Walk;
+  double movingPhase = 0;
+  bool targetIdle = false;
+};
+
+struct InputIndicatorCatPoseTransitionStep
+{
+  InputIndicatorCatPoseTransitionState state;
+  InputIndicatorCatPoseTransitionFrame frame;
 };
 
 struct InputIndicatorCompanionSourceStartleState
@@ -420,6 +449,17 @@ InputIndicatorPoint inputIndicatorCatIdleRearTailPoint(
     const InputIndicatorCatPose &pose,
     InputIndicatorPoint point,
     const InputIndicatorCatIdleLookBackFrame &frame
+);
+
+InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState();
+
+InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
+    const InputIndicatorCatPoseTransitionState &state, InputIndicatorMotionState targetState, double targetMotionPhase,
+    double nowMilliseconds, bool reducedMotion
+);
+
+InputIndicatorPoint inputIndicatorCatPoseTransitionPoint(
+    InputIndicatorPoint point, const InputIndicatorCatPoseTransitionFrame &frame, bool idleEndpoint
 );
 
 InputIndicatorCatIdleTailMotionState

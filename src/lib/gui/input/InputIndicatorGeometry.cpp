@@ -1312,6 +1312,112 @@ static InputIndicatorPoint inputIndicatorCatIdleRearStartlePoint(
   return point;
 }
 
+InputIndicatorCatPoseTransitionState inputIndicatorCatPoseTransitionInitialState()
+{
+  return {};
+}
+
+InputIndicatorCatPoseTransitionStep inputIndicatorCatPoseTransitionAdvance(
+    const InputIndicatorCatPoseTransitionState &state, InputIndicatorMotionState targetState, double targetMotionPhase,
+    double nowMilliseconds, bool reducedMotion
+)
+{
+  InputIndicatorCatPoseTransitionStep result{
+      .state = state,
+  };
+  const double now = std::isfinite(nowMilliseconds) ? std::max(nowMilliseconds, 0.0) : 0.0;
+  const bool targetIdle = targetState == InputIndicatorMotionState::Idle;
+  const double movingPhase = std::isfinite(targetMotionPhase) ? std::clamp(targetMotionPhase, 0.0, 1.0) : 0.0;
+  if (!targetIdle) {
+    result.state.movingState = targetState;
+    result.state.movingPhase = movingPhase;
+  }
+  if (!result.state.initialized) {
+    result.state.initialized = true;
+    result.state.targetIdle = targetIdle;
+    result.state.idleWeight = targetIdle ? 1.0 : 0.0;
+    result.state.startedIdleWeight = result.state.idleWeight;
+    result.state.startedMilliseconds = now;
+    result.state.active = false;
+  }
+
+  auto weightAt = [&result, now]() {
+    if (!result.state.active) {
+      return result.state.idleWeight;
+    }
+    const double progress = std::clamp(
+        (now - result.state.startedMilliseconds) / kInputIndicatorCatPoseTransitionDurationMilliseconds, 0.0, 1.0
+    );
+    const double targetWeight = result.state.targetIdle ? 1.0 : 0.0;
+    return result.state.startedIdleWeight + (targetWeight - result.state.startedIdleWeight) * smoothstep01(progress);
+  };
+
+  const double currentWeight = std::clamp(weightAt(), 0.0, 1.0);
+  if (reducedMotion) {
+    const double endpoint = targetIdle ? 1.0 : 0.0;
+    result.state.active = false;
+    result.state.targetIdle = targetIdle;
+    result.state.startedIdleWeight = endpoint;
+    result.state.idleWeight = endpoint;
+    result.state.startedMilliseconds = now;
+  } else if (targetIdle != result.state.targetIdle) {
+    result.state.startedIdleWeight = currentWeight;
+    result.state.idleWeight = currentWeight;
+    result.state.startedMilliseconds = now;
+    result.state.targetIdle = targetIdle;
+    result.state.active = std::abs((targetIdle ? 1.0 : 0.0) - currentWeight) > 1e-9;
+  } else {
+    result.state.idleWeight = currentWeight;
+    if (result.state.active &&
+        now - result.state.startedMilliseconds >= kInputIndicatorCatPoseTransitionDurationMilliseconds) {
+      result.state.active = false;
+      result.state.idleWeight = targetIdle ? 1.0 : 0.0;
+    }
+  }
+
+  result.frame = {
+      .active = result.state.active,
+      .progress = result.state.active ? std::clamp(
+                                            (now - result.state.startedMilliseconds) /
+                                                kInputIndicatorCatPoseTransitionDurationMilliseconds,
+                                            0.0, 1.0
+                                        )
+                                      : 1.0,
+      .idleWeight = std::clamp(result.state.idleWeight, 0.0, 1.0),
+      .movingState = result.state.movingState,
+      .movingPhase = result.state.movingPhase,
+      .targetIdle = result.state.targetIdle,
+  };
+  return result;
+}
+
+InputIndicatorPoint inputIndicatorCatPoseTransitionPoint(
+    InputIndicatorPoint point, const InputIndicatorCatPoseTransitionFrame &frame, bool idleEndpoint
+)
+{
+  if (!frame.active || !finitePoint(point) || !std::isfinite(frame.idleWeight)) {
+    return point;
+  }
+  const double idleWeight = std::clamp(frame.idleWeight, 0.0, 1.0);
+  const double eased = smoothstep01(idleWeight);
+  constexpr double pivotX = 15.0;
+  constexpr double pivotY = 4.0;
+  if (idleEndpoint) {
+    const double scaleX = 0.20 + 0.80 * eased;
+    const double scaleY = 0.58 + 0.42 * eased;
+    point.x = pivotX + (point.x - pivotX) * scaleX;
+    point.y = pivotY + (point.y - pivotY) * scaleY;
+    return point;
+  }
+
+  const double upperWeight = smoothstep01((point.y - 8.0) / 8.0);
+  const double scaleX = 1.0 - 0.72 * eased;
+  const double scaleY = 1.0 - 0.16 * eased;
+  point.x = pivotX + (point.x - pivotX) * scaleX;
+  point.y = pivotY + (point.y - pivotY) * scaleY - 0.90 * eased * upperWeight;
+  return point;
+}
+
 InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
     InputIndicatorPoint point,
     const InputIndicatorCatPose &pose,

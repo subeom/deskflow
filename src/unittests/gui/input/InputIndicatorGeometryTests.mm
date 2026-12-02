@@ -238,32 +238,22 @@ NSBezierPath *artworkPath(
 }
 
 NSBezierPath *artworkPath(
-    const InputIndicatorCatPose &pose,
-    std::span<const MacInputIndicatorCatPathCommand> commands,
-    const InputIndicatorCatIdleTailFrame &tailFrame,
-    const InputIndicatorCatStartleFrame &startleFrame = {},
-    InputIndicatorCatArtworkPart part = InputIndicatorCatArtworkPart::Near,
-    bool facesRight = true,
-    double facingScaleX = 1,
-    double bodyHeadingRadians = 0,
-    const InputIndicatorCatIdleLookBackFrame &lookBackFrame = {}
+    const InputIndicatorCatPose &pose, std::span<const MacInputIndicatorCatPathCommand> commands,
+    const InputIndicatorCatIdleTailFrame &tailFrame, const InputIndicatorCatStartleFrame &startleFrame = {},
+    InputIndicatorCatArtworkPart part = InputIndicatorCatArtworkPart::Near, bool facesRight = true,
+    double facingScaleX = 1, double bodyHeadingRadians = 0,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame = {},
+    const InputIndicatorCatPoseTransitionFrame *transitionFrame = nullptr, bool idleEndpoint = false
 )
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, part,
-                         facesRight, facingScaleX,
-                         bodyHeadingRadians](double x, double y) {
-    return inputIndicatorCatArtworkPoint(
-        pose,
-        {.x = x, .y = y},
-        tailFrame,
-        startleFrame,
-        part,
-        facesRight,
-        facingScaleX,
-        bodyHeadingRadians,
+  const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, part, facesRight, facingScaleX,
+                         bodyHeadingRadians, transitionFrame, idleEndpoint](double x, double y) {
+    const auto point = inputIndicatorCatArtworkPoint(
+        pose, {.x = x, .y = y}, tailFrame, startleFrame, part, facesRight, facingScaleX, bodyHeadingRadians,
         lookBackFrame
     );
+    return transitionFrame ? inputIndicatorCatPoseTransitionPoint(point, *transitionFrame, idleEndpoint) : point;
   };
   for (const auto &command : commands) {
     switch (command.type) {
@@ -297,6 +287,48 @@ NSBezierPath *artworkPath(
     }
   }
   return path;
+}
+
+InputIndicatorPoint catPoseTransitionGlyphCenter(
+    const InputIndicatorCatPose &movingPose, const InputIndicatorCatPose &idlePose,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame
+)
+{
+  const InputIndicatorCatIdleLookBackFrame lookBack;
+  const auto transformedCenter = [&](const InputIndicatorCatPose &pose, bool idleEndpoint) {
+    const InputIndicatorPoint center{
+        .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
+        .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
+    };
+    const auto artworkPoint = inputIndicatorCatArtworkPoint(
+        pose, center, idleTailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
+        bodyHeadingRadians, lookBack
+    );
+    return inputIndicatorCatPoseTransitionPoint(artworkPoint, transitionFrame, idleEndpoint);
+  };
+  const auto movingCenter = transformedCenter(movingPose, false);
+  const auto idleCenter = transformedCenter(idlePose, true);
+  return {
+      .x = movingCenter.x + (idleCenter.x - movingCenter.x) * transitionFrame.idleWeight,
+      .y = movingCenter.y + (idleCenter.y - movingCenter.y) * transitionFrame.idleWeight,
+  };
+}
+
+NSBezierPath *catPoseTransitionBridge(
+    const InputIndicatorCatPose &movingPose, const InputIndicatorCatPose &idlePose,
+    const InputIndicatorCatIdleTailFrame &idleTailFrame, const InputIndicatorCatStartleFrame &startleFrame,
+    bool facesRight, double facingScaleX, double bodyHeadingRadians,
+    const InputIndicatorCatPoseTransitionFrame &transitionFrame
+)
+{
+  const auto center = catPoseTransitionGlyphCenter(
+      movingPose, idlePose, idleTailFrame, startleFrame, facesRight, facingScaleX, bodyHeadingRadians, transitionFrame
+  );
+  return [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(center.x - 5.5, center.y - 5.0, 11.0, 10.0)
+                                         xRadius:3.0
+                                         yRadius:3.0];
 }
 
 InputIndicatorPoint legacyCatArtworkPoint(
@@ -487,25 +519,15 @@ NSBitmapImageRep *canvasPixelBitmap(
 }
 
 NSBitmapImageRep *catBodyBitmap(
-    const InputIndicatorCatPose &pose,
-    const MacInputIndicatorCatArtwork &artwork,
-    const InputIndicatorCatIdleTailFrame &tailFrame,
-    bool facesRight,
-    int scale,
-    int paddingPoints,
-    bool includeStroke,
+    const InputIndicatorCatPose &pose, const MacInputIndicatorCatArtwork &artwork,
+    const InputIndicatorCatIdleTailFrame &tailFrame, bool facesRight, int scale, int paddingPoints, bool includeStroke,
     const InputIndicatorCatStartleFrame &startleFrame = {},
-    double bodyHeadingRadians =
-        std::numeric_limits<double>::quiet_NaN(),
-    bool canvas = false,
-    double facingScaleX = 1,
+    double bodyHeadingRadians = std::numeric_limits<double>::quiet_NaN(), bool canvas = false, double facingScaleX = 1,
     bool includeGlow = false,
-    deskflow::input::InputIndicatorSource glowSource =
-        deskflow::input::InputIndicatorSource::LatinABC,
-    std::optional<MacInputIndicatorRgb> bodyColor =
-        std::nullopt,
-    double bodyAlpha = 1.0,
-    const InputIndicatorCatIdleLookBackFrame &lookBackFrame = {}
+    deskflow::input::InputIndicatorSource glowSource = deskflow::input::InputIndicatorSource::LatinABC,
+    std::optional<MacInputIndicatorRgb> bodyColor = std::nullopt, double bodyAlpha = 1.0,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame = {},
+    const InputIndicatorCatPoseTransitionFrame transitionFrame = {}
 )
 {
   const double effectiveHeading =
@@ -548,30 +570,64 @@ NSBitmapImageRep *catBodyBitmap(
       macInputIndicatorPanelStyle().visualScale,
       macInputIndicatorPanelStyle().visualScale
   );
-  NSBezierPath *far =
-      artworkPath(
-          pose,
-          artwork.far,
-          tailFrame,
-          startleFrame,
-          InputIndicatorCatArtworkPart::Far,
-          facesRight,
-          facingScaleX,
-          effectiveHeading,
-          lookBackFrame
+  NSBezierPath *far = [NSBezierPath bezierPath];
+  NSBezierPath *near = [NSBezierPath bezierPath];
+  NSBezierPath *movingFar = nil;
+  NSBezierPath *idleFar = nil;
+  NSBezierPath *movingNear = nil;
+  NSBezierPath *idleNear = nil;
+  NSBezierPath *transitionBridge = nil;
+  bool movingEndpoint = false;
+  bool idleEndpoint = false;
+  if (transitionFrame.active) {
+    movingEndpoint = transitionFrame.idleWeight <= 1e-9;
+    idleEndpoint = transitionFrame.idleWeight >= 1.0 - 1e-9;
+    const auto movingPose = inputIndicatorCatPose(transitionFrame.movingState, transitionFrame.movingPhase, false);
+    const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+    const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+    const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+    const InputIndicatorCatIdleTailFrame transitionTail;
+    movingFar = artworkPath(
+        movingPose, movingArtwork.far, transitionTail, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight,
+        facingScaleX, effectiveHeading, {}, &transitionFrame, false
+    );
+    idleFar = artworkPath(
+        idlePose, idleArtwork.far, transitionTail, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight,
+        facingScaleX, effectiveHeading, {}, &transitionFrame, true
+    );
+    movingNear = artworkPath(
+        movingPose, movingArtwork.near, transitionTail, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+        facingScaleX, effectiveHeading, {}, &transitionFrame, false
+    );
+    idleNear = artworkPath(
+        idlePose, idleArtwork.near, transitionTail, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight,
+        facingScaleX, effectiveHeading, {}, &transitionFrame, true
+    );
+    if (!idleEndpoint) {
+      [far appendBezierPath:movingFar];
+      [near appendBezierPath:movingNear];
+    }
+    if (!movingEndpoint) {
+      [far appendBezierPath:idleFar];
+      [near appendBezierPath:idleNear];
+    }
+    if (!movingEndpoint && !idleEndpoint) {
+      transitionBridge = catPoseTransitionBridge(
+          movingPose, idlePose, transitionTail, startleFrame, facesRight, facingScaleX, effectiveHeading,
+          transitionFrame
       );
-  NSBezierPath *near =
-      artworkPath(
-          pose,
-          artwork.near,
-          tailFrame,
-          startleFrame,
-          InputIndicatorCatArtworkPart::Near,
-          facesRight,
-          facingScaleX,
-          effectiveHeading,
-          lookBackFrame
-      );
+      [near appendBezierPath:transitionBridge];
+    }
+  } else {
+    far = artworkPath(
+        pose, artwork.far, tailFrame, startleFrame, InputIndicatorCatArtworkPart::Far, facesRight, facingScaleX,
+        effectiveHeading, lookBackFrame
+    );
+    near = artworkPath(
+        pose, artwork.near, tailFrame, startleFrame, InputIndicatorCatArtworkPart::Near, facesRight, facingScaleX,
+        effectiveHeading, lookBackFrame
+    );
+  }
   if (includeGlow &&
       startleFrame.active &&
       startleFrame.haloAlpha > 0) {
@@ -617,7 +673,7 @@ NSBitmapImageRep *catBodyBitmap(
                            alpha:bodyAlpha]
           : [NSColor blackColor];
   [bodyFill setFill];
-  if (includeStroke) {
+  if (includeStroke && (!transitionFrame.active || movingEndpoint || idleEndpoint)) {
     [[NSColor blackColor] setStroke];
     [near setLineWidth:0.55];
     [far setLineWidth:0.55];
@@ -626,25 +682,26 @@ NSBitmapImageRep *catBodyBitmap(
     [near stroke];
     [far stroke];
   }
-  [near fill];
-  [far fill];
+  if (transitionFrame.active && !movingEndpoint && !idleEndpoint) {
+    [movingNear fill];
+    [idleNear fill];
+    [movingFar fill];
+    [idleFar fill];
+    [transitionBridge fill];
+  } else {
+    [near fill];
+    [far fill];
+  }
   CGContextRestoreGState(context);
   [NSGraphicsContext restoreGraphicsState];
   return bitmap;
 }
 
 NSBitmapImageRep *catGlyphBitmap(
-    const InputIndicatorCatPose &pose,
-    InputIndicatorMotionState state,
-    bool facesRight,
-    int scale,
-    int paddingPoints,
-    deskflow::input::InputIndicatorSource source =
-        deskflow::input::InputIndicatorSource::LatinABC,
-    double bodyHeadingRadians =
-        std::numeric_limits<double>::quiet_NaN(),
-    bool canvas = false,
-    double facingScaleX = 1
+    const InputIndicatorCatPose &pose, InputIndicatorMotionState state, bool facesRight, int scale, int paddingPoints,
+    deskflow::input::InputIndicatorSource source = deskflow::input::InputIndicatorSource::LatinABC,
+    double bodyHeadingRadians = std::numeric_limits<double>::quiet_NaN(), bool canvas = false, double facingScaleX = 1,
+    const InputIndicatorCatPoseTransitionFrame transitionFrame = {}
 )
 {
   const double effectiveHeading =
@@ -656,22 +713,35 @@ NSBitmapImageRep *catGlyphBitmap(
               deskflow::input::InputIndicatorSource::Korean2Set
           ? @"한"
           : @"A";
-  auto target =
-      macInputIndicatorDisplayRect(
-          pose.innerLanguageBounds
-      );
-  const auto center =
-      inputIndicatorCatBodyPoint(
-          {
-              .x = pose.innerLanguageBounds.x +
-                  pose.innerLanguageBounds.width / 2.0,
-              .y = pose.innerLanguageBounds.y +
-                  pose.innerLanguageBounds.height / 2.0,
-          },
-          facesRight,
-          facingScaleX,
-          effectiveHeading
-      );
+  const InputIndicatorCatIdleTailFrame tail;
+  const InputIndicatorCatStartleFrame startle;
+  InputIndicatorRect logicalTarget = pose.innerLanguageBounds;
+  InputIndicatorPoint center;
+  if (transitionFrame.active) {
+    const auto movingPose = inputIndicatorCatPose(transitionFrame.movingState, transitionFrame.movingPhase, false);
+    const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+    center = catPoseTransitionGlyphCenter(
+        movingPose, idlePose, tail, startle, facesRight, facingScaleX, effectiveHeading, transitionFrame
+    );
+    const double glyphScale = 1.0 - 0.10 * std::sin(M_PI * std::clamp(transitionFrame.idleWeight, 0.0, 1.0));
+    const double glyphWidth = logicalTarget.width * glyphScale;
+    const double glyphHeight = logicalTarget.height * glyphScale;
+    logicalTarget = {
+        .x = center.x - glyphWidth / 2.0,
+        .y = center.y - glyphHeight / 2.0,
+        .width = glyphWidth,
+        .height = glyphHeight,
+    };
+  } else {
+    center = inputIndicatorCatBodyPoint(
+        {
+            .x = pose.innerLanguageBounds.x + pose.innerLanguageBounds.width / 2.0,
+            .y = pose.innerLanguageBounds.y + pose.innerLanguageBounds.height / 2.0,
+        },
+        facesRight, facingScaleX, effectiveHeading
+    );
+  }
+  auto target = macInputIndicatorDisplayRect(logicalTarget);
   const auto displayCenter =
       macInputIndicatorDisplayPoint(center);
   target.x = displayCenter.x - target.width / 2.0;
@@ -686,10 +756,17 @@ NSBitmapImageRep *catGlyphBitmap(
   }
   target.x += paddingPoints;
   target.y += paddingPoints;
-  const auto preference =
-      macInputIndicatorDisplayLabelPreference(
-          source, state
-      );
+  const auto preference = [&]() {
+    if (!transitionFrame.active) {
+      return macInputIndicatorDisplayLabelPreference(source, state);
+    }
+    const auto logical = macInputIndicatorCatPoseTransitionLabelPreference(source, transitionFrame);
+    const double visualScale = macInputIndicatorPanelStyle().visualScale;
+    return MacInputIndicatorLabelPreference{
+        .pointSize = logical.pointSize * visualScale,
+        .minimumPointSize = logical.minimumPointSize * visualScale,
+    };
+  }();
   double pointSize = preference.pointSize;
   std::optional<MacInputIndicatorLabelLayout> layout;
   NSFont *font = nil;
@@ -13556,6 +13633,562 @@ void InputIndicatorGeometryTests::companionMotionPoseHonorsBounds()
   QCOMPARE(reduced.bodyBob, 0.0);
   QCOMPARE(reduced.bodyStretch, 0.0);
   QCOMPARE(reduced.tailSway, 0.0);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionReachesBothEndpoints()
+{
+  auto state = inputIndicatorCatPoseTransitionInitialState();
+  auto walking = inputIndicatorCatPoseTransitionAdvance(state, InputIndicatorMotionState::Walk, 0.25, 0, false);
+  QVERIFY(!walking.frame.active);
+  QCOMPARE(walking.frame.idleWeight, 0.0);
+  QCOMPARE(walking.frame.movingState, InputIndicatorMotionState::Walk);
+
+  auto sitting = inputIndicatorCatPoseTransitionAdvance(walking.state, InputIndicatorMotionState::Idle, 0, 100, false);
+  QVERIFY(sitting.frame.active);
+  QVERIFY(sitting.frame.targetIdle);
+  QCOMPARE(sitting.frame.idleWeight, 0.0);
+  sitting = inputIndicatorCatPoseTransitionAdvance(sitting.state, InputIndicatorMotionState::Idle, 0, 260, false);
+  QCOMPARE(sitting.frame.idleWeight, 0.5);
+  sitting = inputIndicatorCatPoseTransitionAdvance(sitting.state, InputIndicatorMotionState::Idle, 0, 420, false);
+  QVERIFY(!sitting.frame.active);
+  QVERIFY(sitting.frame.targetIdle);
+  QCOMPARE(sitting.frame.idleWeight, 1.0);
+
+  auto running = inputIndicatorCatPoseTransitionAdvance(sitting.state, InputIndicatorMotionState::Run, 0.4, 500, false);
+  QVERIFY(running.frame.active);
+  QVERIFY(!running.frame.targetIdle);
+  QCOMPARE(running.frame.idleWeight, 1.0);
+  running = inputIndicatorCatPoseTransitionAdvance(running.state, InputIndicatorMotionState::Run, 0.55, 660, false);
+  QCOMPARE(running.frame.idleWeight, 0.5);
+  QCOMPARE(running.frame.movingState, InputIndicatorMotionState::Run);
+  QCOMPARE(running.frame.movingPhase, 0.55);
+  running = inputIndicatorCatPoseTransitionAdvance(running.state, InputIndicatorMotionState::Run, 0.8, 820, false);
+  QVERIFY(!running.frame.active);
+  QCOMPARE(running.frame.idleWeight, 0.0);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionReversesWithoutJump()
+{
+  auto moving = inputIndicatorCatPoseTransitionAdvance(
+      inputIndicatorCatPoseTransitionInitialState(), InputIndicatorMotionState::Walk, 0.2, 0, false
+  );
+  auto sitting = inputIndicatorCatPoseTransitionAdvance(moving.state, InputIndicatorMotionState::Idle, 0, 1000, false);
+  sitting = inputIndicatorCatPoseTransitionAdvance(sitting.state, InputIndicatorMotionState::Idle, 0, 1080, false);
+  const double interruptedWeight = sitting.frame.idleWeight;
+  QVERIFY(interruptedWeight > 0 && interruptedWeight < 1);
+
+  auto reversing =
+      inputIndicatorCatPoseTransitionAdvance(sitting.state, InputIndicatorMotionState::Walk, 0.35, 1080, false);
+  QVERIFY(reversing.frame.active);
+  QCOMPARE(reversing.frame.idleWeight, interruptedWeight);
+  reversing =
+      inputIndicatorCatPoseTransitionAdvance(reversing.state, InputIndicatorMotionState::Walk, 0.4, 1120, false);
+  QVERIFY(reversing.frame.idleWeight < interruptedWeight);
+
+  auto reversingAgain =
+      inputIndicatorCatPoseTransitionAdvance(reversing.state, InputIndicatorMotionState::Idle, 0, 1120, false);
+  QCOMPARE(reversingAgain.frame.idleWeight, reversing.frame.idleWeight);
+  reversingAgain =
+      inputIndicatorCatPoseTransitionAdvance(reversingAgain.state, InputIndicatorMotionState::Idle, 0, 1280, false);
+  QVERIFY(reversingAgain.frame.idleWeight > reversing.frame.idleWeight);
+
+  auto runChange =
+      inputIndicatorCatPoseTransitionAdvance(moving.state, InputIndicatorMotionState::Run, 0.55, 50, false);
+  QVERIFY(!runChange.frame.active);
+  QCOMPARE(runChange.frame.movingState, InputIndicatorMotionState::Run);
+  QCOMPARE(runChange.frame.movingPhase, 0.55);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionReducedAndIdleMotionReset()
+{
+  auto state = inputIndicatorCatPoseTransitionInitialState();
+  const auto walking = inputIndicatorCatPoseTransitionAdvance(
+      state, InputIndicatorMotionState::Walk, std::numeric_limits<double>::quiet_NaN(), 100, false
+  );
+  QVERIFY(std::isfinite(walking.frame.movingPhase));
+
+  const auto reducedIdle =
+      inputIndicatorCatPoseTransitionAdvance(walking.state, InputIndicatorMotionState::Idle, 0, 200, true);
+  QVERIFY(!reducedIdle.frame.active);
+  QCOMPARE(reducedIdle.frame.idleWeight, 1.0);
+
+  const auto reducedMoving =
+      inputIndicatorCatPoseTransitionAdvance(reducedIdle.state, InputIndicatorMotionState::Run, 0.5, 250, true);
+  QVERIFY(!reducedMoving.frame.active);
+  QCOMPARE(reducedMoving.frame.idleWeight, 0.0);
+  QCOMPARE(reducedMoving.frame.movingState, InputIndicatorMotionState::Run);
+
+  state = inputIndicatorCatPoseTransitionInitialState();
+  const auto freshIdle = inputIndicatorCatPoseTransitionAdvance(state, InputIndicatorMotionState::Idle, 0, 300, false);
+  QVERIFY(!freshIdle.frame.active);
+  QCOMPARE(freshIdle.frame.idleWeight, 1.0);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionHasDistinctIntermediateFrames()
+{
+  const InputIndicatorPoint movingHead{
+      .x = 23.0,
+      .y = 14.0,
+  };
+  const InputIndicatorPoint movingHaunch{
+      .x = 15.5,
+      .y = 8.0,
+  };
+  const InputIndicatorPoint rearEar{
+      .x = 19.0,
+      .y = 20.5,
+  };
+  InputIndicatorCatPoseTransitionFrame frame{
+      .active = true,
+      .idleWeight = 0,
+      .movingState = InputIndicatorMotionState::Walk,
+      .movingPhase = 0.25,
+      .targetIdle = true,
+  };
+  const auto exactMoving = inputIndicatorCatPoseTransitionPoint(movingHead, frame, false);
+  QCOMPARE(exactMoving.x, movingHead.x);
+  QCOMPARE(exactMoving.y, movingHead.y);
+
+  frame.idleWeight = 1;
+  const auto exactRear = inputIndicatorCatPoseTransitionPoint(rearEar, frame, true);
+  QCOMPARE(exactRear.x, rearEar.x);
+  QCOMPARE(exactRear.y, rearEar.y);
+
+  frame.idleWeight = 0;
+  const auto movingLabel =
+      macInputIndicatorCatPoseTransitionLabelPreference(deskflow::input::InputIndicatorSource::Korean2Set, frame);
+  QCOMPARE(movingLabel.pointSize, 6.4);
+  QCOMPARE(movingLabel.minimumPointSize, 6.0);
+  frame.idleWeight = 0.5;
+  const auto middleLabel =
+      macInputIndicatorCatPoseTransitionLabelPreference(deskflow::input::InputIndicatorSource::Korean2Set, frame);
+  QCOMPARE(middleLabel.pointSize, 6.6);
+  QCOMPARE(middleLabel.minimumPointSize, 6.15);
+  frame.idleWeight = 1;
+  const auto idleLabel =
+      macInputIndicatorCatPoseTransitionLabelPreference(deskflow::input::InputIndicatorSource::Korean2Set, frame);
+  QCOMPARE(idleLabel.pointSize, 6.8);
+  QCOMPARE(idleLabel.minimumPointSize, 6.3);
+
+  frame.idleWeight = std::numeric_limits<double>::quiet_NaN();
+  const auto invalidWeight = inputIndicatorCatPoseTransitionPoint(rearEar, frame, true);
+  QCOMPARE(invalidWeight.x, rearEar.x);
+  QCOMPARE(invalidWeight.y, rearEar.y);
+  frame.idleWeight = 0.5;
+  const auto invalidPoint = inputIndicatorCatPoseTransitionPoint(
+      {
+          .x = std::numeric_limits<double>::quiet_NaN(),
+          .y = rearEar.y,
+      },
+      frame, true
+  );
+  QVERIFY(std::isnan(invalidPoint.x));
+  QCOMPARE(invalidPoint.y, rearEar.y);
+
+  const double weights[] = {0.25, 0.5, 0.75};
+  double previousMovingDistance = 0;
+  double previousRearExpansion = 0;
+  for (const double weight : weights) {
+    frame.idleWeight = weight;
+    const auto moved = inputIndicatorCatPoseTransitionPoint(movingHead, frame, false);
+    const auto seated = inputIndicatorCatPoseTransitionPoint(rearEar, frame, true);
+    QVERIFY(std::isfinite(moved.x));
+    QVERIFY(std::isfinite(moved.y));
+    QVERIFY(std::isfinite(seated.x));
+    QVERIFY(std::isfinite(seated.y));
+    const double movingDistance = std::abs(moved.x - movingHead.x);
+    const double rearExpansion = std::abs(seated.x - rearEar.x) + std::abs(seated.y - rearEar.y);
+    QVERIFY(movingDistance >= previousMovingDistance - 1e-9);
+    QVERIFY(rearExpansion <= previousRearExpansion + 100.0);
+    previousMovingDistance = movingDistance;
+    if (weight == 0.25) {
+      previousRearExpansion = rearExpansion;
+    } else {
+      QVERIFY(rearExpansion <= previousRearExpansion + 1e-9);
+      previousRearExpansion = rearExpansion;
+    }
+  }
+
+  frame.idleWeight = 0.5;
+  const auto paw = inputIndicatorCatPoseTransitionPoint(movingHaunch, frame, false);
+  const double pawDistance = std::hypot(paw.x - movingHaunch.x, paw.y - movingHaunch.y);
+  QVERIFY(pawDistance <= 2.0);
+
+  struct MovingInput
+  {
+    InputIndicatorMotionState state;
+    double phase;
+  };
+  const MovingInput movingInputs[] = {
+      {
+          .state = InputIndicatorMotionState::Walk,
+          .phase = 0.0,
+      },
+      {
+          .state = InputIndicatorMotionState::Walk,
+          .phase = 0.4,
+      },
+      {
+          .state = InputIndicatorMotionState::Walk,
+          .phase = 0.75,
+      },
+      {
+          .state = InputIndicatorMotionState::Run,
+          .phase = 0.5,
+      },
+  };
+  const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+  const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+  const InputIndicatorCatIdleTailFrame tail;
+  const auto source = deskflow::input::InputIndicatorSource::LatinABC;
+  const auto bodyColor = macInputIndicatorBodyColor(source, InputIndicatorTone::Automatic);
+  constexpr int padding = 4;
+  int rasterCases = 0;
+  for (const auto &movingInput : movingInputs) {
+    const auto movingPose = inputIndicatorCatPose(movingInput.state, movingInput.phase, false);
+    const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+    for (const int scale : {1, 2, 5}) {
+      const InputIndicatorCatPoseTransitionFrame movingTransition{
+          .active = true,
+          .progress = 0,
+          .idleWeight = 0,
+          .movingState = movingInput.state,
+          .movingPhase = movingInput.phase,
+          .targetIdle = false,
+      };
+      const InputIndicatorCatPoseTransitionFrame idleTransition{
+          .active = true,
+          .progress = 0,
+          .idleWeight = 1,
+          .movingState = movingInput.state,
+          .movingPhase = movingInput.phase,
+          .targetIdle = true,
+      };
+      for (const bool includeStroke : {false, true}) {
+        NSBitmapImageRep *movingBaseline = catBodyBitmap(
+            movingPose, movingArtwork, tail, true, scale, padding, includeStroke, {}, 0, true, 1, false, source,
+            bodyColor
+        );
+        NSBitmapImageRep *movingActive = catBodyBitmap(
+            movingPose, movingArtwork, tail, true, scale, padding, includeStroke, {}, 0, true, 1, false, source,
+            bodyColor, 1, {}, movingTransition
+        );
+        NSBitmapImageRep *idleBaseline = catBodyBitmap(
+            idlePose, idleArtwork, tail, true, scale, padding, includeStroke, {}, 0, true, 1, false, source, bodyColor
+        );
+        NSBitmapImageRep *idleActive = catBodyBitmap(
+            idlePose, idleArtwork, tail, true, scale, padding, includeStroke, {}, 0, true, 1, false, source, bodyColor,
+            1, {}, idleTransition
+        );
+        QVERIFY(movingBaseline);
+        QVERIFY(movingActive);
+        QVERIFY(idleBaseline);
+        QVERIFY(idleActive);
+        QCOMPARE(bitmapPremultipliedColorDifferencePixels(movingBaseline, movingActive), 0);
+        QCOMPARE(bitmapPremultipliedColorDifferencePixels(idleBaseline, idleActive), 0);
+        [movingBaseline release];
+        [movingActive release];
+        [idleBaseline release];
+        [idleActive release];
+      }
+      NSBitmapImageRep *movingGlyph =
+          catGlyphBitmap(movingPose, movingInput.state, true, scale, padding, source, 0, true);
+      NSBitmapImageRep *movingTransitionGlyph =
+          catGlyphBitmap(movingPose, movingInput.state, true, scale, padding, source, 0, true, 1, movingTransition);
+      NSBitmapImageRep *idleGlyph =
+          catGlyphBitmap(idlePose, InputIndicatorMotionState::Idle, true, scale, padding, source, 0, true);
+      NSBitmapImageRep *idleTransitionGlyph = catGlyphBitmap(
+          idlePose, InputIndicatorMotionState::Idle, true, scale, padding, source, 0, true, 1, idleTransition
+      );
+      QVERIFY(movingGlyph);
+      QVERIFY(movingTransitionGlyph);
+      QVERIFY(idleGlyph);
+      QVERIFY(idleTransitionGlyph);
+      QCOMPARE(bitmapPremultipliedColorDifferencePixels(movingGlyph, movingTransitionGlyph), 0);
+      QCOMPARE(bitmapPremultipliedColorDifferencePixels(idleGlyph, idleTransitionGlyph), 0);
+      [movingGlyph release];
+      [movingTransitionGlyph release];
+      [idleGlyph release];
+      [idleTransitionGlyph release];
+      for (const bool movingToIdle : {true, false}) {
+        const double weights[] = {
+            movingToIdle ? 0.0 : 1.0,   movingToIdle ? 0.25 : 0.75, 0.5,
+            movingToIdle ? 0.75 : 0.25, movingToIdle ? 1.0 : 0.0,
+        };
+        std::array<NSBitmapImageRep *, 5> frames{
+            nil, nil, nil, nil, nil,
+        };
+        for (size_t index = 0; index < frames.size(); ++index) {
+          const bool endpoint = index == 0 || index == frames.size() - 1;
+          const bool movingEndpoint = (movingToIdle && index == 0) || (!movingToIdle && index == frames.size() - 1);
+          const auto &pose = movingEndpoint ? movingPose : idlePose;
+          const auto &artwork = movingEndpoint ? movingArtwork : idleArtwork;
+          InputIndicatorCatPoseTransitionFrame transitionFrame{
+              .active = !endpoint,
+              .progress = endpoint ? 1.0 : index * 0.25,
+              .idleWeight = weights[index],
+              .movingState = movingInput.state,
+              .movingPhase = movingInput.phase,
+              .targetIdle = movingToIdle,
+          };
+          frames[index] = catBodyBitmap(
+              pose, artwork, tail, true, scale, padding, false, {}, 0, true, 1, false, source, bodyColor, 1, {},
+              transitionFrame
+          );
+          QVERIFY(frames[index]);
+          const auto bounds = bitmapAlphaBounds(frames[index]);
+          QVERIFY(bounds.width > 0);
+          const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat);
+          QVERIFY(bounds.x >= padding * scale);
+          QVERIFY(bounds.x + bounds.width <= (padding + style.canvasWidth) * scale);
+          QVERIFY(bounds.y >= padding * scale);
+          QVERIFY(bounds.y + bounds.height <= (padding + style.canvasHeight) * scale);
+          if (index > 0) {
+            QVERIFY(bitmapChangedPixels(frames[index - 1], frames[index]) > 0);
+          }
+          if (index > 0 && index < frames.size() - 1) {
+            QVERIFY(bitmapChangedPixels(frames.front(), frames[index]) > 0);
+          }
+        }
+        for (size_t index = 1; index < frames.size() - 1; ++index) {
+          QVERIFY(bitmapChangedPixels(frames[index], frames.back()) > 0);
+        }
+        QCOMPARE(bitmapChangedPixels(frames.front(), frames.back()) > 0, true);
+        int upperChanges = 0;
+        int lowerChanges = 0;
+        const NSInteger middleY = frames[0].pixelsHigh / 2;
+        for (NSInteger y = 0; y < frames[0].pixelsHigh; ++y) {
+          for (NSInteger x = 0; x < frames[0].pixelsWide; ++x) {
+            const double difference =
+                std::abs([frames[0] colorAtX:x y:y].alphaComponent - [frames[2] colorAtX:x y:y].alphaComponent);
+            if (difference <= 0.02) {
+              continue;
+            }
+            if (y < middleY) {
+              ++lowerChanges;
+            } else {
+              ++upperChanges;
+            }
+          }
+        }
+        QVERIFY(upperChanges > 0);
+        QVERIFY(lowerChanges > 0);
+        for (NSBitmapImageRep *frame : frames) {
+          [frame release];
+        }
+        ++rasterCases;
+      }
+    }
+  }
+  QCOMPARE(rasterCases, 24);
+}
+
+void InputIndicatorGeometryTests::catPoseTransitionKeepsGlyphInsideAndPanelAnchored()
+{
+  using Source = deskflow::input::InputIndicatorSource;
+  const auto movingPose = inputIndicatorCatPose(InputIndicatorMotionState::Walk, 0.25, false);
+  const auto movingArtwork = macInputIndicatorCatArtwork(movingPose.artworkFrame);
+  const auto idlePose = inputIndicatorCatPose(InputIndicatorMotionState::Idle, 0, false);
+  const auto idleArtwork = macInputIndicatorCatArtwork(idlePose.artworkFrame);
+  const InputIndicatorCatIdleTailFrame tail;
+  const Source sources[] = {
+      Source::LatinABC,
+      Source::Korean2Set,
+  };
+  const bool facings[] = {true, false};
+  const double headings[] = {
+      0, M_PI / 4, M_PI / 2, 3 * M_PI / 4, M_PI, 5 * M_PI / 4, 3 * M_PI / 2, 7 * M_PI / 4,
+  };
+  const double weights[] = {
+      0.0, 0.25, 0.5, 0.75, 1.0,
+  };
+  int cases = 0;
+  for (const bool movingToIdle : {true, false}) {
+    for (const double weight : weights) {
+      const bool endpoint = weight == 0.0 || weight == 1.0;
+      const bool activeEndpoint = (movingToIdle && weight == 0.0) || (!movingToIdle && weight == 1.0);
+      const bool showMoving = weight == 0.0;
+      const auto &pose = showMoving ? movingPose : idlePose;
+      const auto &artwork = showMoving ? movingArtwork : idleArtwork;
+      InputIndicatorCatPoseTransitionFrame transition{
+          .active = !endpoint || activeEndpoint,
+          .progress = movingToIdle ? weight : 1.0 - weight,
+          .idleWeight = weight,
+          .movingState = InputIndicatorMotionState::Walk,
+          .movingPhase = 0.25,
+          .targetIdle = movingToIdle,
+      };
+      for (const auto source : sources) {
+        for (const bool facesRight : facings) {
+          for (const double heading : headings) {
+            NSBitmapImageRep *body = catBodyBitmap(
+                pose, artwork, tail, facesRight, 5, 4, false, {}, heading, true, 1, false, source,
+                macInputIndicatorBodyColor(source, InputIndicatorTone::Automatic), 1, {}, transition
+            );
+            NSBitmapImageRep *glyph = catGlyphBitmap(
+                pose, movingToIdle ? InputIndicatorMotionState::Idle : InputIndicatorMotionState::Walk, facesRight, 5,
+                4, source, heading, true, 1, transition
+            );
+            QVERIFY(body);
+            QVERIFY(glyph);
+            const auto bounds = bitmapAlphaBounds(body);
+            QVERIFY(bounds.width > 0);
+            const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat);
+            QVERIFY(bounds.x >= 4 * 5);
+            QVERIFY(bounds.x + bounds.width <= (4 + style.canvasWidth) * 5);
+            QVERIFY(bounds.y >= 4 * 5);
+            QVERIFY(bounds.y + bounds.height <= (4 + style.canvasHeight) * 5);
+            for (NSInteger y = 0; y < glyph.pixelsHigh; ++y) {
+              for (NSInteger x = 0; x < glyph.pixelsWide; ++x) {
+                if ([glyph colorAtX:x y:y].alphaComponent <= 0.02) {
+                  continue;
+                }
+                QVERIFY2(
+                    [body colorAtX:x y:y].alphaComponent > 0.02,
+                    qPrintable(QStringLiteral("direction=%1 weight=%2 source=%3 facing=%4 heading=%5 glyph=(%6,%7)")
+                                   .arg(movingToIdle)
+                                   .arg(weight)
+                                   .arg(static_cast<int>(source))
+                                   .arg(facesRight)
+                                   .arg(heading)
+                                   .arg(x)
+                                   .arg(y))
+                );
+              }
+            }
+            [glyph release];
+            [body release];
+            ++cases;
+          }
+        }
+      }
+    }
+  }
+  QCOMPARE(cases, 320);
+}
+
+void InputIndicatorGeometryTests::catPanelPoseTransitionReversesAtSameAnchor()
+{
+  using Clock = std::chrono::steady_clock;
+  const auto fixedCursor = fixedPanelTestPointer();
+  InputIndicatorTarget target{
+      .point =
+          {
+              .x = fixedCursor.x,
+              .y = fixedCursor.y,
+          },
+      .kind = InputIndicatorTargetKind::Pointer,
+  };
+  Clock::time_point now{};
+  MacInputIndicatorPanel panel({}, [&target] { return target; }, [&now] { return now; });
+  const MacInputIndicatorPanelOptions options{
+      .source = deskflow::input::InputIndicatorSource::LatinABC,
+      .companion = InputIndicatorCompanion::Cat,
+      .idleGrowthMaxScale = 1.0,
+  };
+  QVERIFY(panel.show(options));
+  NSView *const view = catPanelView();
+  QVERIFY(view);
+  NSWindow *const window = view.window;
+  QVERIFY(window);
+  const auto origin = [window] {
+    return InputIndicatorPoint{
+        .x = window.frame.origin.x,
+        .y = window.frame.origin.y,
+    };
+  };
+  QCOMPARE(std::lround(view.bounds.size.width), 49L);
+  QCOMPARE(std::lround(view.bounds.size.height), 49L);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionActive"] boolValue], false);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionIdleWeight"] doubleValue], 1.0);
+
+  NSRect containingScreen;
+  bool foundScreen = false;
+  for (NSScreen *screen in NSScreen.screens) {
+    if (NSPointInRect(fixedCursor, screen.frame)) {
+      containingScreen = screen.frame;
+      foundScreen = true;
+      break;
+    }
+  }
+  QVERIFY(foundScreen);
+  const double targetJump = fixedCursor.x < NSMidX(containingScreen) ? 12.0 : -12.0;
+  target.point.x += targetJump;
+
+  constexpr double maximumStep = 5.760001;
+  const double coordinateTolerance = 0.5 * std::sqrt(2.0);
+  InputIndicatorPoint previousOrigin = origin();
+  bool sawMovingTransition = false;
+  bool sawReversal = false;
+  bool completed = false;
+  bool previousTargetIdle = true;
+  double previousWeight = 1.0;
+  for (int tick = 0; tick < 100; ++tick) {
+    now += std::chrono::milliseconds(8);
+    const auto step = panel.move(options.position);
+    QVERIFY(step.visible);
+    QVERIFY(!step.reducedMotion);
+    QCOMPARE(catPanelView(), view);
+    QCOMPARE(view.window, window);
+    QCOMPARE(std::lround(view.bounds.size.width), 49L);
+    QCOMPARE(std::lround(view.bounds.size.height), 49L);
+    QCOMPARE([[view valueForKey:@"idleGrowthScale"] doubleValue], 1.0);
+
+    const bool active = [[view valueForKey:@"catPoseTransitionActive"] boolValue];
+    const bool targetIdle = [[view valueForKey:@"catPoseTransitionTargetIdle"] boolValue];
+    const double weight = [[view valueForKey:@"catPoseTransitionIdleWeight"] doubleValue];
+    const auto currentOrigin = origin();
+    const double originStep = std::hypot(currentOrigin.x - previousOrigin.x, currentOrigin.y - previousOrigin.y);
+    QVERIFY(originStep <= maximumStep + coordinateTolerance);
+    if (targetIdle) {
+      QVERIFY(originStep <= coordinateTolerance);
+    }
+    if (active) {
+      QCOMPARE(step.frameIntervalMilliseconds, 8);
+      if (!targetIdle) {
+        sawMovingTransition = true;
+      } else {
+        QVERIFY(![[view valueForKey:@"catIdleTailActive"] boolValue]);
+        QVERIFY(![[view valueForKey:@"catIdleLookBackActive"] boolValue]);
+      }
+    }
+    if (!previousTargetIdle && targetIdle) {
+      sawReversal = true;
+      QVERIFY(active);
+      QVERIFY(std::abs(weight - previousWeight) < 0.05);
+    }
+    if (sawReversal && targetIdle && !active) {
+      completed = true;
+      QCOMPARE(weight, 1.0);
+      QCOMPARE(step.frameIntervalMilliseconds, 75);
+      QVERIFY(originStep <= coordinateTolerance);
+      break;
+    }
+    previousOrigin = currentOrigin;
+    previousTargetIdle = targetIdle;
+    previousWeight = weight;
+  }
+  QVERIFY(sawMovingTransition);
+  QVERIFY(sawReversal);
+  QVERIFY(completed);
+
+  target.point.x -= targetJump;
+  now += std::chrono::milliseconds(8);
+  const auto movingAgain = panel.move(options.position);
+  QVERIFY(movingAgain.visible);
+  QVERIFY([[view valueForKey:@"catPoseTransitionActive"] boolValue]);
+  const auto beforeStartle = origin();
+  MacInputIndicatorPanelOptions korean = options;
+  korean.source = deskflow::input::InputIndicatorSource::Korean2Set;
+  QVERIFY(panel.show(korean));
+  QCOMPARE(catPanelView(), view);
+  QCOMPARE(view.window, window);
+  QVERIFY(![[view valueForKey:@"catPoseTransitionActive"] boolValue]);
+  QCOMPARE([[view valueForKey:@"catPoseTransitionIdleWeight"] doubleValue], 0.0);
+  QVERIFY(![[view valueForKey:@"catPoseTransitionTargetIdle"] boolValue]);
+  QVERIFY([[view valueForKey:@"catStartleActive"] boolValue]);
+  const auto afterStartle = origin();
+  QVERIFY(std::hypot(afterStartle.x - beforeStartle.x, afterStartle.y - beforeStartle.y) <= coordinateTolerance);
 }
 
 void InputIndicatorGeometryTests::companionMotionFrameIntervalsStayLowDuty()
