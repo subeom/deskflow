@@ -215,49 +215,46 @@ inline constexpr std::array<MacInputIndicatorCatPathCommand, 9> kCatIdleFallFarC
     {MacInputIndicatorCatPathCommandType::Close, 0.00000f, -0.40000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f},
 }};
 
-inline constexpr std::array<MacInputIndicatorCatPathCommand, 32> kCatIdleRearNearCommands{{
-    {MacInputIndicatorCatPathCommandType::Move, 9.2f, 5.2f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 7.2f, 4.4f, 4.3f, 4.6f, 3.4f, 6.5f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 2.9f, 7.5f, 3.4f, 8.1f, 4.0f, 7.7f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 4.6f, 7.1f, 4.2f, 6.3f, 5.6f, 5.8f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 6.7f, 5.3f, 7.9f, 5.1f, 9.2f, 5.2f},
+inline constexpr std::array<MacInputIndicatorCatPathCommand, 29> kCatIdleRearNearCommands{{
+    {MacInputIndicatorCatPathCommandType::Move, 10.0f, 5.3f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 8.5f, 4.4f, 4.2f, 4.3f, 3.3f, 6.3f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 2.7f, 7.3f, 3.2f, 8.2f, 3.8f, 7.9f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 4.4f, 7.4f, 4.4f, 6.7f, 5.8f, 6.1f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 7.0f, 5.6f, 8.7f, 5.4f, 10.0f, 5.3f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Move, 9.6f, 5.2f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 8.7f, 5.5f, 8.3f, 6.5f, 8.6f, 7.5f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 7.9f, 9.3f, 8.4f, 11.5f, 10.1f, 13.1f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 9.4f, 14.1f, 9.6f, 15.2f, 10.8f, 15.8f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 10.3f, 15.8f, 10.8f, 15.9f, 11.6f, 15.8f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 12.4f, 15.9f, 13.0f, 15.5f, 13.7f, 15.2f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 14.6f, 14.9f, 15.6f, 14.9f, 16.4f, 15.2f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 17.1f, 15.5f, 17.8f, 15.8f, 18.5f, 15.9f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 19.3f, 16.0f, 19.8f, 15.9f, 19.3f, 15.7f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 20.8f, 15.2f, 21.2f, 13.9f, 20.9f, 12.9f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 21.7f, 11.2f, 21.7f, 8.7f, 20.5f, 6.9f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 20.0f, 6.1f, 20.3f, 5.5f, 21.0f, 5.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 21.5f, 4.4f, 20.6f, 4.1f, 19.9f, 4.5f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 19.2f, 4.8f, 18.3f, 5.0f, 17.7f, 5.2f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 16.9f, 4.5f, 15.1f, 4.5f, 14.2f, 5.2f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 13.0f, 4.7f, 12.0f, 4.5f, 11.4f, 5.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 10.7f, 4.8f, 10.2f, 5.0f, 9.6f, 5.2f},
+    {MacInputIndicatorCatPathCommandType::Move, 11.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 8.8f, 4.5f, 7.5f, 6.0f, 7.8f, 8.6f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 8.0f, 10.6f, 9.2f, 12.5f, 10.2f, 14.2f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 9.8f, 15.5f, 10.0f, 17.2f, 11.0f, 18.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 10.4f, 18.8f, 10.2f, 20.8f, 11.5f, 21.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 12.3f, 21.2f, 13.1f, 19.9f, 14.0f, 19.6f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 14.8f, 19.3f, 15.5f, 19.3f, 16.3f, 19.6f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 17.2f, 19.9f, 18.0f, 21.2f, 18.8f, 21.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 20.0f, 20.8f, 19.8f, 18.8f, 19.2f, 18.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 20.2f, 17.2f, 20.5f, 15.5f, 20.1f, 14.2f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 21.1f, 12.5f, 22.1f, 10.6f, 22.2f, 8.6f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 22.5f, 6.0f, 21.2f, 4.5f, 19.0f, 5.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 17.8f, 4.1f, 16.7f, 4.3f, 15.2f, 5.1f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 13.7f, 4.2f, 12.4f, 4.2f, 11.0f, 5.0f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Move, 10.8f, 5.1f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Move, 11.0f, 5.1f, 0.0f, 0.0f, 0.0f, 0.0f},
     {MacInputIndicatorCatPathCommandType::Cubic, 10.2f, 4.4f, 10.8f, 4.0f, 11.7f, 4.1f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 12.7f, 4.2f, 13.0f, 4.7f, 12.2f, 5.2f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 13.2f, 4.0f, 13.5f, 4.7f, 12.4f, 5.2f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Move, 17.4f, 5.1f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 16.8f, 4.4f, 17.4f, 4.0f, 18.3f, 4.1f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 19.3f, 4.2f, 19.6f, 4.7f, 18.8f, 5.2f},
+    {MacInputIndicatorCatPathCommandType::Move, 18.2f, 5.1f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 17.3f, 4.3f, 18.0f, 3.8f, 19.2f, 3.9f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 20.4f, 4.0f, 20.8f, 4.7f, 19.6f, 5.2f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 }};
 
 inline constexpr std::array<MacInputIndicatorCatPathCommand, 8> kCatIdleRearFarCommands{{
-    {MacInputIndicatorCatPathCommandType::Move, 10.0f, 6.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 8.9f, 5.0f, 8.7f, 4.3f, 10.0f, 4.1f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 11.5f, 3.9f, 12.5f, 4.5f, 12.1f, 5.4f},
+    {MacInputIndicatorCatPathCommandType::Move, 11.0f, 5.3f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 9.9f, 4.4f, 10.5f, 3.6f, 12.1f, 3.8f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 13.7f, 4.0f, 14.0f, 4.8f, 12.6f, 5.3f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Move, 18.0f, 6.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 19.1f, 5.0f, 19.3f, 4.3f, 18.0f, 4.1f},
-    {MacInputIndicatorCatPathCommandType::Cubic, 16.5f, 3.9f, 15.5f, 4.5f, 15.9f, 5.4f},
+    {MacInputIndicatorCatPathCommandType::Move, 18.2f, 5.3f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 17.2f, 4.3f, 17.8f, 3.6f, 19.4f, 3.8f},
+    {MacInputIndicatorCatPathCommandType::Cubic, 21.0f, 4.0f, 21.3f, 4.8f, 19.9f, 5.3f},
     {MacInputIndicatorCatPathCommandType::Close, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
 }};
 
@@ -709,10 +706,10 @@ constexpr MacInputIndicatorCatArtwork macInputIndicatorCatArtwork(
         .near = kCatIdleRearNearCommands,
         .far = kCatIdleRearFarCommands,
         .silhouetteBounds = {
-            .x = 2.9, .y = 3.9, .width = 18.8, .height = 12.5
+            .x = 2.7, .y = 3.8, .width = 19.8, .height = 17.4
         },
         .languageBounds = {
-            .x = 10.7, .y = 6.0, .width = 9.0, .height = 8.0
+            .x = 10.5, .y = 7.0, .width = 9.0, .height = 8.0
         },
     };
   case InputIndicatorCatArtworkFrame::IdleNeutral:
@@ -720,10 +717,10 @@ constexpr MacInputIndicatorCatArtwork macInputIndicatorCatArtwork(
         .near = kCatIdleRearNearCommands,
         .far = kCatIdleRearFarCommands,
         .silhouetteBounds = {
-            .x = 2.9, .y = 3.9, .width = 18.8, .height = 12.5
+            .x = 2.7, .y = 3.8, .width = 19.8, .height = 17.4
         },
         .languageBounds = {
-            .x = 10.7, .y = 6.0, .width = 9.0, .height = 8.0
+            .x = 10.5, .y = 7.0, .width = 9.0, .height = 8.0
         },
     };
   case InputIndicatorCatArtworkFrame::IdleFall:
@@ -731,10 +728,10 @@ constexpr MacInputIndicatorCatArtwork macInputIndicatorCatArtwork(
         .near = kCatIdleRearNearCommands,
         .far = kCatIdleRearFarCommands,
         .silhouetteBounds = {
-            .x = 2.9, .y = 3.9, .width = 18.8, .height = 12.5
+            .x = 2.7, .y = 3.8, .width = 19.8, .height = 17.4
         },
         .languageBounds = {
-            .x = 10.7, .y = 6.0, .width = 9.0, .height = 8.0
+            .x = 10.5, .y = 7.0, .width = 9.0, .height = 8.0
         },
     };
   case InputIndicatorCatArtworkFrame::WalkReach:

@@ -61,6 +61,15 @@ inline constexpr double kInputIndicatorIdleGrowthDelayMilliseconds = 5000;
 inline constexpr double kInputIndicatorIdleGrowthDurationMilliseconds = 30000;
 inline constexpr double kInputIndicatorIdleGrowthResetMilliseconds = 300;
 inline constexpr double kInputIndicatorIdleGrowthMaximumScale = 5;
+inline constexpr double kInputIndicatorCatIdleLookBackHoldMilliseconds = 4000;
+inline constexpr double kInputIndicatorCatIdleLookBackHeadTiltMilliseconds = 200;
+inline constexpr double kInputIndicatorCatIdleLookBackFirstSettleMilliseconds = 150;
+inline constexpr double kInputIndicatorCatIdleLookBackSecondSettleMilliseconds = 200;
+inline constexpr double kInputIndicatorCatIdleLookBackTurnMilliseconds = 450;
+inline constexpr double kInputIndicatorCatIdleLookBackGlanceMilliseconds = 500;
+inline constexpr double kInputIndicatorCatIdleLookBackReturnMilliseconds = 500;
+inline constexpr double kInputIndicatorCatIdleLookBackCycleMilliseconds = 6200;
+inline constexpr double kInputIndicatorCatIdleTailSwayCycleMilliseconds = 7200;
 
 struct InputIndicatorIdleGrowthState
 {
@@ -123,6 +132,43 @@ using InputIndicatorCatIdleTailFrame =
     InputIndicatorCompanionIdleFrame;
 using InputIndicatorCatIdleTailMotionStep =
     InputIndicatorCompanionIdleMotionStep;
+
+enum class InputIndicatorCatIdleLookBackPhase : unsigned char
+{
+  RearHold,
+  HeadTiltLeft,
+  HeadTiltRight,
+  Turning,
+  GlanceHold,
+  Returning
+};
+
+struct InputIndicatorCatIdleLookBackState
+{
+  bool running = false;
+  bool directionRight = true;
+  double startedMilliseconds = 0;
+  double tailStartedMilliseconds = 0;
+};
+
+struct InputIndicatorCatIdleLookBackFrame
+{
+  InputIndicatorCatIdleLookBackPhase phase =
+      InputIndicatorCatIdleLookBackPhase::RearHold;
+  double progress = 0;
+  double amount = 0;
+  double headTilt = 0;
+  double tailSway = 0;
+  bool directionRight = true;
+  bool active = false;
+  bool tailActive = false;
+};
+
+struct InputIndicatorCatIdleLookBackStep
+{
+  InputIndicatorCatIdleLookBackState state;
+  InputIndicatorCatIdleLookBackFrame frame;
+};
 
 struct InputIndicatorCompanionSourceStartleState
 {
@@ -349,7 +395,31 @@ InputIndicatorPoint inputIndicatorCatArtworkPoint(
     InputIndicatorCatArtworkPart part,
     bool facesRight,
     double facingScaleX,
-    double bodyHeadingRadians
+    double bodyHeadingRadians,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame = {}
+);
+
+InputIndicatorCatIdleLookBackState
+inputIndicatorCatIdleLookBackInitialState();
+
+InputIndicatorCatIdleLookBackStep
+inputIndicatorCatIdleLookBackAdvance(
+    const InputIndicatorCatIdleLookBackState &state,
+    InputIndicatorMotionState motionState,
+    double nowMilliseconds,
+    bool reducedMotion
+);
+
+InputIndicatorPoint inputIndicatorCatIdleLookBackPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleLookBackFrame &frame
+);
+
+InputIndicatorPoint inputIndicatorCatIdleRearTailPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleLookBackFrame &frame
 );
 
 InputIndicatorCatIdleTailMotionState

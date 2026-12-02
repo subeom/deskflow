@@ -303,11 +303,12 @@ NSBezierPath *catArtworkPath(
     InputIndicatorCatArtworkPart part,
     bool facesRight,
     double facingScaleX,
-    double bodyHeadingRadians
+    double bodyHeadingRadians,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame
 )
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
-  const auto deformed = [&pose, &tailFrame, &startleFrame, part,
+  const auto deformed = [&pose, &tailFrame, &startleFrame, &lookBackFrame, part,
                          facesRight, facingScaleX,
                          bodyHeadingRadians](double x, double y) {
     return inputIndicatorCatArtworkPoint(
@@ -318,7 +319,8 @@ NSBezierPath *catArtworkPath(
         part,
         facesRight,
         facingScaleX,
-        bodyHeadingRadians
+        bodyHeadingRadians,
+        lookBackFrame
     );
   };
   for (const auto &command : commands) {
@@ -364,6 +366,7 @@ void drawCat(
     double facingScaleX,
     double bodyHeadingRadians,
     const InputIndicatorCatIdleTailFrame &idleTailFrame,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
     const InputIndicatorCatStartleFrame &startleFrame,
     deskflow::input::InputIndicatorSource reactionSource,
     InputIndicatorTone tone,
@@ -390,7 +393,8 @@ void drawCat(
           InputIndicatorCatArtworkPart::Far,
           facesRight,
           facingScaleX,
-          bodyHeadingRadians
+          bodyHeadingRadians,
+          lookBackFrame
       );
   NSBezierPath *near = catArtworkPath(
       pose,
@@ -400,7 +404,8 @@ void drawCat(
       InputIndicatorCatArtworkPart::Near,
       facesRight,
       facingScaleX,
-      bodyHeadingRadians
+      bodyHeadingRadians,
+      lookBackFrame
   );
   NSBezierPath *silhouette =
       [NSBezierPath bezierPath];
@@ -525,6 +530,7 @@ void drawLanguageGlyph(
     double facingScaleX,
     double bodyHeadingRadians,
     const InputIndicatorCatIdleTailFrame &idleTailFrame,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame,
     const InputIndicatorCatStartleFrame &startleFrame
 )
 {
@@ -551,7 +557,8 @@ void drawLanguageGlyph(
         InputIndicatorCatArtworkPart::Near,
         facesRight,
         facingScaleX,
-        bodyHeadingRadians
+        bodyHeadingRadians,
+        lookBackFrame
     );
   } else if (
       companion ==
@@ -730,6 +737,14 @@ void drawLanguageGlyph(
 @property(nonatomic) NSInteger catIdleTailMotion;
 @property(nonatomic) double catIdleTailProgress;
 @property(nonatomic) BOOL catIdleTailActive;
+@property(nonatomic) NSInteger catIdleLookBackPhase;
+@property(nonatomic) double catIdleLookBackProgress;
+@property(nonatomic) double catIdleLookBackAmount;
+@property(nonatomic) double catIdleLookBackHeadTilt;
+@property(nonatomic) double catIdleLookBackTailSway;
+@property(nonatomic) BOOL catIdleLookBackActive;
+@property(nonatomic) BOOL catIdleLookBackDirectionRight;
+@property(nonatomic) BOOL catIdleLookBackTailActive;
 @property(nonatomic) BOOL catStartleActive;
 @property(nonatomic) BOOL catStartlePending;
 @property(nonatomic) NSInteger catStartleLatestSource;
@@ -774,6 +789,31 @@ void drawLanguageGlyph(
           .progress = self.catIdleTailProgress,
           .active =
               static_cast<bool>(self.catIdleTailActive),
+      };
+  const deskflow::gui::input::InputIndicatorCatIdleLookBackFrame
+      lookBackFrame{
+          .phase =
+              static_cast<
+                  deskflow::gui::input::
+                      InputIndicatorCatIdleLookBackPhase>(
+                  self.catIdleLookBackPhase
+              ),
+          .progress = self.catIdleLookBackProgress,
+          .amount = self.catIdleLookBackAmount,
+          .headTilt = self.catIdleLookBackHeadTilt,
+          .tailSway = self.catIdleLookBackTailSway,
+          .directionRight =
+              static_cast<bool>(
+                  self.catIdleLookBackDirectionRight
+              ),
+          .active =
+              static_cast<bool>(
+                  self.catIdleLookBackActive
+              ),
+          .tailActive =
+              static_cast<bool>(
+                  self.catIdleLookBackTailActive
+              ),
       };
   const deskflow::gui::input::InputIndicatorCatStartleFrame
       startleFrame{
@@ -848,6 +888,7 @@ void drawLanguageGlyph(
         self.facingScaleX,
         self.catBodyHeadingRadians,
         idleTailFrame,
+        lookBackFrame,
         startleFrame,
         static_cast<deskflow::input::InputIndicatorSource>(
             self.catStartleLatestSource
@@ -907,6 +948,7 @@ void drawLanguageGlyph(
       self.facingScaleX,
       self.catBodyHeadingRadians,
       idleTailFrame,
+      lookBackFrame,
       startleFrame
   );
   [NSGraphicsContext restoreGraphicsState];
@@ -1189,6 +1231,8 @@ struct MacInputIndicatorPanel::Impl
   double catLeanHeadingRadians = 0;
   InputIndicatorCompanionIdleMotionState
       idleTailMotionState;
+  InputIndicatorCatIdleLookBackState
+      idleLookBackState;
 };
 
 MacInputIndicatorPanel::MacInputIndicatorPanel(
@@ -1229,6 +1273,7 @@ bool MacInputIndicatorPanel::show(
     m_impl->idleTailPaused = false;
     m_impl->idleGrowthState = {};
     m_impl->catLeanHeadingRadians = m_impl->facesRight ? 0.0 : M_PI;
+    m_impl->idleLookBackState = {};
   } else if (reducedMotion) {
     m_impl->idleGrowthState = {};
   }
@@ -1298,6 +1343,17 @@ bool MacInputIndicatorPanel::show(
   m_impl->view.catIdleTailMotion = 0;
   m_impl->view.catIdleTailProgress = 0;
   m_impl->view.catIdleTailActive = NO;
+  m_impl->view.catIdleLookBackPhase =
+      static_cast<NSInteger>(
+          InputIndicatorCatIdleLookBackPhase::RearHold
+      );
+  m_impl->view.catIdleLookBackProgress = 0;
+  m_impl->view.catIdleLookBackAmount = 0;
+  m_impl->view.catIdleLookBackHeadTilt = 0;
+  m_impl->view.catIdleLookBackTailSway = 0;
+  m_impl->view.catIdleLookBackActive = NO;
+  m_impl->view.catIdleLookBackDirectionRight = YES;
+  m_impl->view.catIdleLookBackTailActive = NO;
   m_impl->view.catStartleActive = NO;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
@@ -1631,6 +1687,23 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
         idleTailStep.state;
     idleTailFrame = idleTailStep.frame;
   }
+  InputIndicatorCatIdleLookBackFrame lookBackFrame;
+  if (m_impl->companion !=
+          InputIndicatorCompanion::Cat ||
+      startleSuspendsIdle) {
+    m_impl->idleLookBackState = {};
+  } else {
+    const auto lookBackStep =
+        inputIndicatorCatIdleLookBackAdvance(
+            m_impl->idleLookBackState,
+            m_impl->motionState,
+            animationMilliseconds,
+            reducedMotion
+        );
+    m_impl->idleLookBackState =
+        lookBackStep.state;
+    lookBackFrame = lookBackStep.frame;
+  }
 
   m_impl->previousTarget = *renderedTarget;
   m_impl->previousTargetTime = now;
@@ -1754,6 +1827,35 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       m_impl->view.catIdleTailMotion != static_cast<NSInteger>(idleTailFrame.motion) ||
       std::abs(m_impl->view.catIdleTailProgress - idleTailFrame.progress) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catIdleTailActive) != idleTailFrame.active ||
+      m_impl->view.catIdleLookBackPhase !=
+          static_cast<NSInteger>(
+              lookBackFrame.phase
+          ) ||
+      std::abs(
+          m_impl->view.catIdleLookBackProgress -
+          lookBackFrame.progress
+      ) > kRedrawTolerance ||
+      std::abs(
+          m_impl->view.catIdleLookBackAmount -
+          lookBackFrame.amount
+      ) > kRedrawTolerance ||
+      std::abs(
+          m_impl->view.catIdleLookBackHeadTilt -
+          lookBackFrame.headTilt
+      ) > kRedrawTolerance ||
+      std::abs(
+          m_impl->view.catIdleLookBackTailSway -
+          lookBackFrame.tailSway
+      ) > kRedrawTolerance ||
+      static_cast<bool>(
+          m_impl->view.catIdleLookBackActive
+      ) != lookBackFrame.active ||
+      static_cast<bool>(
+          m_impl->view.catIdleLookBackDirectionRight
+      ) != lookBackFrame.directionRight ||
+      static_cast<bool>(
+          m_impl->view.catIdleLookBackTailActive
+      ) != lookBackFrame.tailActive ||
       m_impl->view.facesRight != facingPose.facesRight ||
       std::abs(m_impl->view.facingScaleX - facingPose.horizontalScale) > kRedrawTolerance ||
       static_cast<bool>(m_impl->view.catStartleActive) != startleStep.frame.active ||
@@ -1784,6 +1886,22 @@ MacInputIndicatorPanel::move(InputIndicatorPosition position)
       idleTailFrame.progress;
   m_impl->view.catIdleTailActive =
       idleTailFrame.active ? YES : NO;
+  m_impl->view.catIdleLookBackPhase =
+      static_cast<NSInteger>(lookBackFrame.phase);
+  m_impl->view.catIdleLookBackProgress =
+      lookBackFrame.progress;
+  m_impl->view.catIdleLookBackAmount =
+      lookBackFrame.amount;
+  m_impl->view.catIdleLookBackHeadTilt =
+      lookBackFrame.headTilt;
+  m_impl->view.catIdleLookBackTailSway =
+      lookBackFrame.tailSway;
+  m_impl->view.catIdleLookBackActive =
+      lookBackFrame.active ? YES : NO;
+  m_impl->view.catIdleLookBackDirectionRight =
+      lookBackFrame.directionRight ? YES : NO;
+  m_impl->view.catIdleLookBackTailActive =
+      lookBackFrame.tailActive ? YES : NO;
   m_impl->view.facesRight = facingPose.facesRight;
   m_impl->view.facingScaleX =
       facingPose.horizontalScale;
@@ -1864,12 +1982,24 @@ void MacInputIndicatorPanel::hide()
   [m_impl->panel orderOut:nil];
   m_impl->idleTailMotionState.running = false;
   m_impl->idleTailPaused = false;
+  m_impl->idleLookBackState = {};
   m_impl->catLeanHeadingRadians = m_impl->facesRight ? 0.0 : M_PI;
   m_impl->idleGrowthState = {};
   m_impl->lastPointerMovement = m_impl->clock();
   m_impl->startleState = {};
   m_impl->view.idleGrowthScale = 1;
   m_impl->view.catStartleActive = NO;
+  m_impl->view.catIdleLookBackPhase =
+      static_cast<NSInteger>(
+          InputIndicatorCatIdleLookBackPhase::RearHold
+      );
+  m_impl->view.catIdleLookBackProgress = 0;
+  m_impl->view.catIdleLookBackAmount = 0;
+  m_impl->view.catIdleLookBackHeadTilt = 0;
+  m_impl->view.catIdleLookBackTailSway = 0;
+  m_impl->view.catIdleLookBackActive = NO;
+  m_impl->view.catIdleLookBackDirectionRight = YES;
+  m_impl->view.catIdleLookBackTailActive = NO;
   m_impl->view.catStartlePending = NO;
   m_impl->view.catStartleLatestSource =
       static_cast<NSInteger>(

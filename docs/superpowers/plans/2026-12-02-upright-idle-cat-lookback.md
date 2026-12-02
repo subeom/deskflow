@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the crouched rear Idle Cat with a taller upright seated back view and add a subtle deterministic head/upper-body look-back cycle, without changing Walk/Run, panel movement, growth, input behavior, or other companions.
+**Goal:** Replace the crouched rear Idle Cat with a taller upright seated back view, add a subtle deterministic left/right head tick plus look-back cycle, and give the tail an independent relaxed sway, without changing Walk/Run, panel movement, growth, input behavior, or other companions.
 
-**Architecture:** `MacInputIndicatorCatArtwork.h` owns one tall rear near/far silhouette shared by the three Idle frames. A pure Cat-only `InputIndicatorCatIdleLookBackState` in the geometry layer produces a 5.45s cycle, and `inputIndicatorCatArtworkPoint` applies its bounded frame to upper-head/shoulder points before the existing torso, tail, startle, facing, and lean transforms. `MacInputIndicatorPanel` owns the state, exposes only redraw values to its `NSView`, and continues using the existing 75ms Idle cadence.
+**Architecture:** `MacInputIndicatorCatArtwork.h` owns one tall rear near/far silhouette shared by the three Idle frames. A pure Cat-only `InputIndicatorCatIdleLookBackState` in the geometry layer produces a 6.2s head cycle and an independent 7.2s tail phase. `inputIndicatorCatArtworkPoint` applies the bounded frame to upper-head/shoulder points and the tail-only region before the existing torso, startle, facing, and lean transforms. `MacInputIndicatorPanel` owns the state, exposes only redraw values to its `NSView`, and continues using the existing 75ms Idle cadence.
 
 **Tech Stack:** C++20, Objective-C++, AppKit `NSBezierPath`/`NSBitmapImageRep`, Qt 6.12 QTest, CMake/Ninja/CTest.
 
@@ -27,7 +27,7 @@
 
 ## Timing contract
 
-The Cat remains rear-facing for 4,000ms, turns for 450ms, holds the glance for 500ms, and returns for 500ms. The total cycle is 5,450ms. A completed cycle alternates the glance direction; a canceled, reduced-motion, hidden, or startle-suspended cycle restarts with a fresh rear hold on the next Idle frame.
+The Cat remains rear-facing for 4,000ms, ticks left for 200ms, settles for 150ms, ticks right for 200ms, settles for 200ms, turns for 450ms, holds the glance for 500ms, and returns for 500ms. The total head cycle is 6,200ms. A completed cycle alternates the glance direction. The tail follows an independent 7,200ms low-amplitude sine phase. A canceled, reduced-motion, hidden, or startle-suspended sequence restarts with a fresh rear hold on the next Idle frame.
 
 ### Task 1: Add failing look-back timeline tests
 
@@ -35,13 +35,13 @@ The Cat remains rear-facing for 4,000ms, turns for 450ms, holds the glance for 5
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.h`
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.mm`
 
-- [ ] **Step 1: Declare the timeline slot**
+- [x] **Step 1: Declare the timeline slot**
 
 ```cpp
 void catIdleLookBackTimelineHoldsTurnsAndReturns();
 ```
 
-- [ ] **Step 2: Add the exact cycle assertions**
+- [x] **Step 2: Add the exact cycle assertions**
 
 ```cpp
 auto state = inputIndicatorCatIdleLookBackInitialState();
@@ -54,21 +54,35 @@ QCOMPARE(step.frame.amount, 0.0);
 QVERIFY(step.frame.directionRight);
 
 step = inputIndicatorCatIdleLookBackAdvance(
-    step.state, InputIndicatorMotionState::Idle, 5225, false
+    step.state, InputIndicatorMotionState::Idle, 5100, false
+);
+QCOMPARE(step.frame.phase,
+         InputIndicatorCatIdleLookBackPhase::HeadTiltLeft);
+QCOMPARE(step.frame.headTilt, -1.0);
+
+step = inputIndicatorCatIdleLookBackAdvance(
+    step.state, InputIndicatorMotionState::Idle, 5450, false
+);
+QCOMPARE(step.frame.phase,
+         InputIndicatorCatIdleLookBackPhase::HeadTiltRight);
+QCOMPARE(step.frame.headTilt, 1.0);
+
+step = inputIndicatorCatIdleLookBackAdvance(
+    step.state, InputIndicatorMotionState::Idle, 5975, false
 );
 QCOMPARE(step.frame.phase,
          InputIndicatorCatIdleLookBackPhase::Turning);
 QCOMPARE(step.frame.amount, 0.5);
 
 step = inputIndicatorCatIdleLookBackAdvance(
-    step.state, InputIndicatorMotionState::Idle, 5450, false
+    step.state, InputIndicatorMotionState::Idle, 6200, false
 );
 QCOMPARE(step.frame.phase,
          InputIndicatorCatIdleLookBackPhase::GlanceHold);
 QCOMPARE(step.frame.amount, 1.0);
 
 step = inputIndicatorCatIdleLookBackAdvance(
-    step.state, InputIndicatorMotionState::Idle, 6450, false
+    step.state, InputIndicatorMotionState::Idle, 7200, false
 );
 QCOMPARE(step.frame.phase,
          InputIndicatorCatIdleLookBackPhase::RearHold);
@@ -76,23 +90,23 @@ QCOMPARE(step.frame.amount, 0.0);
 QVERIFY(!step.frame.directionRight);
 ```
 
-The test also advances halfway through return and verifies `amount == 0.5`, checks the next hold at `t=7000`, and checks a 6-cycle loop toggles predictably without skipping the hold.
+The test also advances halfway through return and verifies `amount == 0.5`, checks tail phase changes during both the rear hold and head ticks, checks the next hold at `t=8000`, and checks a 6-cycle loop toggles predictably without skipping the hold.
 
-- [ ] **Step 3: Add cancellation and reduced-motion assertions**
+- [x] **Step 3: Add cancellation and reduced-motion assertions**
 
 ```cpp
 const auto cancelled = inputIndicatorCatIdleLookBackAdvance(
-    glance.state, InputIndicatorMotionState::Walk, 5500, false
+    step.state, InputIndicatorMotionState::Walk, 6500, false
 );
 QVERIFY(!cancelled.state.running);
 QCOMPARE(cancelled.frame.amount, 0.0);
 
 const auto reentered = inputIndicatorCatIdleLookBackAdvance(
-    cancelled.state, InputIndicatorMotionState::Idle, 6000, false
+    cancelled.state, InputIndicatorMotionState::Idle, 8000, false
 );
 QCOMPARE(reentered.frame.phase,
          InputIndicatorCatIdleLookBackPhase::RearHold);
-QCOMPARE(reentered.state.startedMilliseconds, 6000.0);
+QCOMPARE(reentered.state.startedMilliseconds, 8000.0);
 
 const auto reduced = inputIndicatorCatIdleLookBackAdvance(
     initial, InputIndicatorMotionState::Idle, 10000, true
@@ -101,7 +115,7 @@ QVERIFY(!reduced.state.running);
 QCOMPARE(reduced.frame.amount, 0.0);
 ```
 
-- [ ] **Step 4: Run RED**
+- [x] **Step 4: Run RED**
 
 Run:
 
@@ -121,7 +135,7 @@ Expected: compile failure because the look-back types/functions do not exist. Th
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.h`
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.mm`
 
-- [ ] **Step 1: Declare focused slots**
+- [x] **Step 1: Declare focused slots**
 
 ```cpp
 void catIdleLookBackDeformsOnlyUpperHead();
@@ -129,7 +143,7 @@ void catIdleRearIsTallAndLookBackStaysContained();
 void catPanelLookBackKeepsFrameAndPawsStable();
 ```
 
-- [ ] **Step 2: Test point anchoring**
+- [x] **Step 2: Test point anchoring**
 
 For all three Idle frames and both directions:
 
@@ -152,7 +166,7 @@ QCOMPARE(tail.y, 7.0);
 
 Upper-head points must move, the total displacement must stay within 2.8 logical points, and the opposite direction must move the centroid to the opposite side.
 
-- [ ] **Step 3: Test tall/raster invariants**
+- [x] **Step 3: Test tall/raster invariants**
 
 At 1x and 5x:
 
@@ -161,12 +175,14 @@ At 1x and 5x:
 3. Two upper-ear lobes remain separated by at least 2.0 logical points.
 4. Rightward peak frontal reveal is 0.8..2.4 logical points.
 5. Leftward peak reveal is 0.8..2.4 logical points.
-6. Rest rightmost head extent stays below `22.0`; no permanent side muzzle.
-7. All `A`/`한` glyph pixels remain inside the Near body at 5 strengths (`0`, `.25`, `.5`, `.75`, `1`), both directions, both facings, and 8 headings.
-8. The body remains within the existing 49pt canvas at 1x and 5x.
-9. Pixels below logical y `7.5` differ by 0 between rear hold and peak; tail/paws are anchored.
+6. Head-tick displacement is visible but never more than 1.2 logical points in either direction.
+7. Tail sway is continuous across the rear hold and tick phases, with maximum visual displacement 0.8..1.0 logical points.
+8. Rest rightmost head extent stays below `22.0`; no permanent side muzzle.
+9. All `A`/`한` glyph pixels remain inside the Near body at 5 strengths (`0`, `.25`, `.5`, `.75`, `1`), both directions, both facings, and 8 headings.
+10. The body remains within the existing 49pt canvas at 1x and 5x.
+11. Paw/body pixels below logical y `7.5` differ by 0 except the explicit tail-only region; no torso or paw drift.
 
-- [ ] **Step 4: Test panel ownership and cadence**
+- [x] **Step 4: Test panel ownership and cadence**
 
 Use a deterministic fake clock and fixed target:
 
@@ -182,7 +198,7 @@ QCOMPARE(view.catIdleLookBackAmount, expected);
 
 Move the target far enough to enter Walk/Run and verify the look-back amount becomes zero immediately. Return the target to Idle, verify the first frame is rear hold, and verify panel/window identity is unchanged.
 
-- [ ] **Step 5: Run RED**
+- [x] **Step 5: Run RED**
 
 Run the three new test slots. Expected: compile failure before types exist, or behavioral failures against the squat rear model.
 
@@ -192,20 +208,26 @@ Run the three new test slots. Expected: compile failure before types exist, or b
 - Modify: `src/lib/gui/input/InputIndicatorGeometry.h`
 - Modify: `src/lib/gui/input/InputIndicatorGeometry.cpp`
 
-- [ ] **Step 1: Define public constants and types**
+- [x] **Step 1: Define public constants and types**
 
 Add:
 
 ```cpp
 inline constexpr double kInputIndicatorCatIdleLookBackHoldMilliseconds = 4000;
+inline constexpr double kInputIndicatorCatIdleLookBackHeadTiltMilliseconds = 200;
+inline constexpr double kInputIndicatorCatIdleLookBackFirstSettleMilliseconds = 150;
+inline constexpr double kInputIndicatorCatIdleLookBackSecondSettleMilliseconds = 200;
 inline constexpr double kInputIndicatorCatIdleLookBackTurnMilliseconds = 450;
 inline constexpr double kInputIndicatorCatIdleLookBackGlanceMilliseconds = 500;
 inline constexpr double kInputIndicatorCatIdleLookBackReturnMilliseconds = 500;
-inline constexpr double kInputIndicatorCatIdleLookBackCycleMilliseconds = 5450;
+inline constexpr double kInputIndicatorCatIdleLookBackCycleMilliseconds = 6200;
+inline constexpr double kInputIndicatorCatIdleTailSwayCycleMilliseconds = 7200;
 
 enum class InputIndicatorCatIdleLookBackPhase : unsigned char
 {
   RearHold,
+  HeadTiltLeft,
+  HeadTiltRight,
   Turning,
   GlanceHold,
   Returning
@@ -216,6 +238,7 @@ struct InputIndicatorCatIdleLookBackState
   bool running = false;
   bool directionRight = true;
   double startedMilliseconds = 0;
+  double tailStartedMilliseconds = 0;
 };
 
 struct InputIndicatorCatIdleLookBackFrame
@@ -224,8 +247,11 @@ struct InputIndicatorCatIdleLookBackFrame
       InputIndicatorCatIdleLookBackPhase::RearHold;
   double progress = 0;
   double amount = 0;
+  double headTilt = 0;
+  double tailSway = 0;
   bool directionRight = true;
   bool active = false;
+  bool tailActive = false;
 };
 ```
 
@@ -250,11 +276,11 @@ InputIndicatorPoint inputIndicatorCatIdleLookBackPoint(
 );
 ```
 
-- [ ] **Step 2: Implement exact cycle advancement**
+- [x] **Step 2: Implement exact cycle advancement**
 
-Use `smoothstep01` for turn and return. A first Idle call sets `startedMilliseconds = now`, returns rear hold. Completed cycles alternate direction and advance by the exact 5,450ms duration. Nonfinite/negative time is clamped to zero. Non-Idle or Reduced Motion resets `running=false` and returns an inactive rear frame.
+Use a sine pulse for each head tick and `smoothstep01` for turn and return. A first Idle call sets `startedMilliseconds = now`, returns rear hold, and starts the independent 7,200ms tail phase at zero. Completed head cycles alternate look-back direction and advance by exactly 6,200ms. `tailSway` is `sin(2*pi*(now-tailStarted)/7200)`; it never resets when a head cycle completes. Nonfinite/negative time is clamped to zero. Non-Idle or Reduced Motion resets `running=false` and returns an inactive rear frame with zero head/tail offsets.
 
-- [ ] **Step 3: Implement the upper-region deformation**
+- [x] **Step 3: Implement the upper-region deformation**
 
 Only Idle frames participate. Use a vertical head weight with a zero region below logical y `8.0`:
 
@@ -273,10 +299,13 @@ Apply:
 2. Center shift: `1.45 * headWeight + 0.35 * shoulderWeight`, signed by direction.
 3. Turning-side cheek reveal: `0.75 * max(sideSign * normalizedX, 0)^2 * headWeight`.
 4. Leading-ear lowering: `0.45 * max(sideSign * normalizedX, 0) * headWeight`.
+5. Head tick: rotate upper points around `(15.0, 13.0)` by `frame.headTilt * 0.07` radians, weighted by `headWeight`; cap the resulting point displacement at 1.2 logical points.
 
 Clamp amount to 0..1. Invalid points return unchanged. Points below the zero region remain bit-for-bit unchanged.
 
-- [ ] **Step 4: Run timeline-only tests**
+Add `inputIndicatorCatIdleRearTailPoint(...)`. It applies only to `point.x <= 7.0` and `point.y <= 8.0`, multiplies `frame.tailSway` by a smooth root-weight, and uses a maximum 0.9pt y sway plus 0.2pt x sway. Rear paws and torso remain unchanged.
+
+- [x] **Step 4: Run timeline-only tests**
 
 Expected: timeline and direct deformation tests pass while production drawing still uses the static rear pose.
 
@@ -285,7 +314,7 @@ Expected: timeline and direct deformation tests pass while production drawing st
 **Files:**
 - Modify: `src/lib/gui/input/MacInputIndicatorCatArtwork.h`
 
-- [ ] **Step 1: Replace `kCatIdleRearNearCommands`**
+- [x] **Step 1: Replace `kCatIdleRearNearCommands`**
 
 Use a 29-command path:
 
@@ -326,7 +355,7 @@ kCatIdleRearNearCommands{{
 
 The actual bounds reach approximately y `21.0`, keep haunch/paw points below y `7.5`, keep the main body at x `7.5..22.5`, and put each ear on a separate rounded cubic tip with a shallow crown dip between them.
 
-- [ ] **Step 2: Keep the tail and paws distinct**
+- [x] **Step 2: Keep the tail and paws distinct**
 
 Use:
 
@@ -346,7 +375,7 @@ kCatIdleRearFarCommands{{
 
 All Far points stay at or below logical y `7.5`; this path shades only rear support and cannot create a head or muzzle.
 
-- [ ] **Step 3: Update artwork bounds**
+- [x] **Step 3: Update artwork bounds**
 
 For all three Idle frames:
 
@@ -361,7 +390,7 @@ For all three Idle frames:
 
 Adjust only after the exact path render confirms these are exact outer bounds. The final `innerLanguageBounds` remains centered at x `15.0`, y `11.0`.
 
-- [ ] **Step 4: Render and inspect the static rear**
+- [x] **Step 4: Render and inspect the static rear**
 
 Use the production-equivalent test renderer and verify 1x/5x:
 
@@ -377,7 +406,7 @@ Use the production-equivalent test renderer and verify 1x/5x:
 - Modify: `src/lib/gui/input/InputIndicatorGeometry.cpp`
 - Modify: `src/lib/gui/input/MacInputIndicatorPanel.mm`
 
-- [ ] **Step 1: Add the frame parameter through the path seam**
+- [x] **Step 1: Add the frame parameter through the path seam**
 
 Add a trailing defaulted frame argument to:
 
@@ -406,11 +435,11 @@ const auto lookBackPoint =
 
 Use `lookBackPoint` for Near and Far.
 
-- [ ] **Step 2: Pass the frame through production paths**
+- [x] **Step 2: Pass the frame through production paths**
 
 Add `lookBackFrame` to `catArtworkPath`, `drawCat`, and `drawLanguageGlyph`. The glyph path clips against the momentary silhouette, while the glyph center stays on its existing upright body coordinates.
 
-- [ ] **Step 3: Add panel state and view values**
+- [x] **Step 3: Add panel state and view values**
 
 In `MacInputIndicatorPanel::Impl` add:
 
@@ -424,11 +453,14 @@ On `DeskflowInputIndicatorView` add:
 @property(nonatomic) BOOL catIdleLookBackActive;
 @property(nonatomic) double catIdleLookBackAmount;
 @property(nonatomic) double catIdleLookBackProgress;
+@property(nonatomic) double catIdleLookBackHeadTilt;
+@property(nonatomic) double catIdleLookBackTailSway;
+@property(nonatomic) BOOL catIdleLookBackTailActive;
 @property(nonatomic) BOOL catIdleLookBackDirectionRight;
 @property(nonatomic) NSInteger catIdleLookBackPhase;
 ```
 
-- [ ] **Step 4: Advance/reset safely**
+- [x] **Step 4: Advance/reset safely**
 
 In `move`:
 
@@ -451,11 +483,11 @@ if (startleSuspendsIdle) {
 
 Reset look-back state in `hide`, companion changes, and Reduced Motion transitions. `show` initializes the view to rear hold.
 
-- [ ] **Step 5: Preserve cadence and panel ownership**
+- [x] **Step 5: Preserve cadence and panel ownership**
 
 Include look-back values in `viewNeedsDisplay`. Do not change `frameInterval`; Idle remains 75ms. Do not alter panel origin, content size, growth, follower, or facing state.
 
-- [ ] **Step 6: Run the focused production path tests**
+- [x] **Step 6: Run the focused production path tests**
 
 Expected: timeline, direct deformation, raster, panel reset, glyph containment, and Walk/Run equivalence all pass.
 
@@ -465,22 +497,26 @@ Expected: timeline, direct deformation, raster, panel reset, glyph containment, 
 - Temporary test instrumentation: `src/unittests/gui/input/InputIndicatorGeometryTests.mm`
 - Output: `session:cat-idle-lookback-diagnostics/`
 
-- [ ] **Step 1: Render five exact frames**
+- [x] **Step 1: Render nine exact frames plus a sheet**
 
 Write:
 
 ```text
 idle-cat-lookback-00-rear.png
-idle-cat-lookback-25-turning.png
+idle-cat-lookback-10-head-left.png
+idle-cat-lookback-20-center.png
+idle-cat-lookback-30-head-right.png
+idle-cat-lookback-40-turn-50.png
 idle-cat-lookback-50-glance.png
-idle-cat-lookback-75-returning.png
-idle-cat-lookback-100-rear.png
+idle-cat-lookback-75-return-50.png
+idle-cat-lookback-tail-left.png
+idle-cat-lookback-100-tail-right.png
 idle-cat-lookback-sequence-sheet.png
 ```
 
-Use frame amounts `0`, `0.5`, `1`, `0.5`, `0`, with the last amount carrying the completed-cycle direction but rear visibility. Render at 5x with the production body color and glyph.
+Use exact state values at `t=0`, `4.1s`, `4.25s`, `4.45s`, `5.975s`, `6.2s`, `6.95s`, rear-only tail phase `1.8s`, rear-only tail phase `-1.0`, and the completed-cycle rear hold. Render at 5x with the production body color and glyph.
 
-- [ ] **Step 2: Render static comparison**
+- [x] **Step 2: Render static comparison**
 
 Also write:
 
@@ -491,18 +527,18 @@ idle-cat-lookback-face-crop.png
 idle-cat-previous-squat-5x.png
 ```
 
-- [ ] **Step 3: Inspect the sequence**
+- [x] **Step 3: Inspect the sequence**
 
 Verify:
 
-1. 00 and 100 are visually identical except any allowed alternating tail direction.
-2. 25 and 75 are symmetric transition frames.
-3. 50 shows only a partial upper-head turn, not a full muzzle/profile.
-4. Paws and tail coordinates do not move.
+1. 00 and 100 show the same rear head/body silhouette, while the independent tail phase may differ.
+2. Head-left and head-right are symmetric small tilts around the neck.
+3. The glance frame shows only a partial upper-head turn, not a full muzzle/profile.
+4. Paw/body coordinates never move between head/tail frames; only tail points move for tail frames.
 5. The glyph remains upright and inside the body.
 6. No panel zoom or icon-level translation occurs.
 
-- [ ] **Step 4: Hand artifacts to the parent**
+- [x] **Step 4: Hand artifacts to the parent**
 
 Publish the sequence sheet and the 5x peak frame, then send exact `session:` paths to the coordinator. Do not release or install.
 
@@ -516,11 +552,11 @@ Publish the sequence sheet and the 5x peak frame, then send exact `session:` pat
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.h`
 - Modify: `src/unittests/gui/input/InputIndicatorGeometryTests.mm`
 
-- [ ] **Step 1: Run focused Cat matrix**
+- [x] **Step 1: Run focused Cat matrix**
 
 Run the complete `InputIndicatorGeometryTests` executable. Expected: all existing geometry tests plus the new look-back slots pass.
 
-- [ ] **Step 2: Run Release Werror and safe CTest**
+- [x] **Step 2: Run Release Werror and safe CTest**
 
 ```bash
 PATH="$Q/bin:$PATH" HOME="$S/home" XDG_CACHE_HOME="$S/cache" \
@@ -534,7 +570,7 @@ PATH="$Q/bin:$PATH" QT_QPA_PLATFORM=offscreen HOME="$S/home" \
 
 Expected: Release build passes and 158/158 safe CTests pass, or the current registered safe count if new executables are added.
 
-- [ ] **Step 3: Clean generated translation drift**
+- [x] **Step 3: Clean generated translation drift**
 
 ```bash
 git restore --worktree -- \
@@ -547,7 +583,7 @@ git diff --check
 git status --short
 ```
 
-- [ ] **Step 4: Commit source-only result**
+- [x] **Step 4: Commit source-only result**
 
 ```bash
 git add docs/superpowers/plans/2026-12-02-upright-idle-cat-lookback.md \
@@ -558,7 +594,7 @@ git add docs/superpowers/plans/2026-12-02-upright-idle-cat-lookback.md \
   src/unittests/gui/input/InputIndicatorGeometryTests.h \
   src/unittests/gui/input/InputIndicatorGeometryTests.mm
 git commit -m "feat(input): animate seated cat lookback" \
-  -m "Make Idle Cat tall and rear-facing, then add a bounded alternating upper-body glance while preserving moving poses, panel anchoring, and reduced-motion behavior." \
+  -m "Make Idle Cat tall and rear-facing, then add bounded head ticks, an alternating upper-body glance, and an independent tail sway while preserving moving poses, panel anchoring, and reduced-motion behavior." \
   -m "Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>"
 ```
 

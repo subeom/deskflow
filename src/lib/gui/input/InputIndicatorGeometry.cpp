@@ -754,28 +754,77 @@ InputIndicatorCatPose inputIndicatorCatPose(
       .height = artworkSilhouette.height +
           torsoExpansion * 2.0,
   };
+  const bool idleRear =
+      state == InputIndicatorMotionState::Idle;
+  const InputIndicatorRect headBounds =
+      idleRear
+          ? InputIndicatorRect{
+                .x = 9.5,
+                .y = 12.5,
+                .width = 12.5,
+                .height = 9.0,
+            }
+          : InputIndicatorRect{
+                .x =
+                    silhouette.x +
+                    silhouette.width * 0.72,
+                .y =
+                    silhouette.y +
+                    silhouette.height * 0.35,
+                .width =
+                    silhouette.width * 0.28,
+                .height =
+                    silhouette.height * 0.65,
+            };
+  const InputIndicatorRect frontPawBounds =
+      idleRear
+          ? InputIndicatorRect{
+                .x = 17.0,
+                .y = 2.7,
+                .width = 3.8,
+                .height = 2.2,
+            }
+          : InputIndicatorRect{
+                .x =
+                    silhouette.x +
+                    silhouette.width * 0.64,
+                .y = silhouette.y,
+                .width =
+                    silhouette.width * 0.18,
+                .height =
+                    std::min(
+                        silhouette.height,
+                        3.0
+                    ),
+            };
+  const InputIndicatorRect rearPawBounds =
+      idleRear
+          ? InputIndicatorRect{
+                .x = 10.0,
+                .y = 2.7,
+                .width = 3.2,
+                .height = 2.2,
+            }
+          : InputIndicatorRect{
+                .x =
+                    silhouette.x +
+                    silhouette.width * 0.20,
+                .y = silhouette.y,
+                .width =
+                    silhouette.width * 0.18,
+                .height =
+                    std::min(
+                        silhouette.height,
+                        3.0
+                    ),
+            };
   return {
       .artworkFrame = artworkFrame,
       .silhouetteBounds = silhouette,
       .torsoBounds = torsoBounds,
-      .headBounds = {
-          .x = silhouette.x + silhouette.width * 0.72,
-          .y = silhouette.y + silhouette.height * 0.35,
-          .width = silhouette.width * 0.28,
-          .height = silhouette.height * 0.65,
-      },
-      .frontPawBounds = {
-          .x = silhouette.x + silhouette.width * 0.64,
-          .y = silhouette.y,
-          .width = silhouette.width * 0.18,
-          .height = std::min(silhouette.height, 3.0),
-      },
-      .rearPawBounds = {
-          .x = silhouette.x + silhouette.width * 0.20,
-          .y = silhouette.y,
-          .width = silhouette.width * 0.18,
-          .height = std::min(silhouette.height, 3.0),
-      },
+      .headBounds = headBounds,
+      .frontPawBounds = frontPawBounds,
+      .rearPawBounds = rearPawBounds,
       .languageBounds = artwork.languageBounds,
       .innerLanguageBounds = innerLanguageBounds,
       .torsoExpansion = torsoExpansion,
@@ -914,6 +963,355 @@ static bool inputIndicatorCatArtworkFrameIsIdle(
          frame == InputIndicatorCatArtworkFrame::IdleFall;
 }
 
+InputIndicatorCatIdleLookBackState
+inputIndicatorCatIdleLookBackInitialState()
+{
+  return {};
+}
+
+InputIndicatorCatIdleLookBackStep
+inputIndicatorCatIdleLookBackAdvance(
+    const InputIndicatorCatIdleLookBackState &state,
+    InputIndicatorMotionState motionState,
+    double nowMilliseconds,
+    bool reducedMotion
+)
+{
+  InputIndicatorCatIdleLookBackStep result{
+      .state = state,
+  };
+  result.frame.directionRight =
+      state.directionRight;
+  if (reducedMotion ||
+      motionState != InputIndicatorMotionState::Idle) {
+    result.state.running = false;
+    return result;
+  }
+
+  const double now =
+      std::isfinite(nowMilliseconds)
+          ? std::max(nowMilliseconds, 0.0)
+          : 0.0;
+  if (!result.state.running) {
+    result.state.running = true;
+    result.state.startedMilliseconds = now;
+    result.state.tailStartedMilliseconds = now;
+  }
+
+  double cycleElapsed =
+      std::max(
+          now - result.state.startedMilliseconds,
+          0.0
+      );
+  for (int advancement = 0;
+       advancement < 1024 &&
+       cycleElapsed >=
+           kInputIndicatorCatIdleLookBackCycleMilliseconds;
+       ++advancement) {
+    cycleElapsed -=
+        kInputIndicatorCatIdleLookBackCycleMilliseconds;
+    result.state.startedMilliseconds +=
+        kInputIndicatorCatIdleLookBackCycleMilliseconds;
+    result.state.directionRight =
+        !result.state.directionRight;
+  }
+  if (cycleElapsed >=
+      kInputIndicatorCatIdleLookBackCycleMilliseconds) {
+    result.state.startedMilliseconds = now;
+    cycleElapsed = 0;
+  }
+
+  result.frame.directionRight =
+      result.state.directionRight;
+  result.frame.tailActive = true;
+  const double tailElapsed =
+      std::max(
+          now -
+              result.state.tailStartedMilliseconds,
+          0.0
+      );
+  const double tailPhase =
+      std::fmod(
+          tailElapsed,
+          kInputIndicatorCatIdleTailSwayCycleMilliseconds
+      ) /
+      kInputIndicatorCatIdleTailSwayCycleMilliseconds;
+  result.frame.tailSway =
+      std::sin(tailPhase * 2.0 * kPi);
+
+  constexpr double headTiltLeftEnd =
+      kInputIndicatorCatIdleLookBackHoldMilliseconds +
+      kInputIndicatorCatIdleLookBackHeadTiltMilliseconds;
+  constexpr double firstSettleEnd =
+      headTiltLeftEnd +
+      kInputIndicatorCatIdleLookBackFirstSettleMilliseconds;
+  constexpr double headTiltRightEnd =
+      firstSettleEnd +
+      kInputIndicatorCatIdleLookBackHeadTiltMilliseconds;
+  constexpr double secondSettleEnd =
+      headTiltRightEnd +
+      kInputIndicatorCatIdleLookBackSecondSettleMilliseconds;
+  constexpr double turningEnd =
+      secondSettleEnd +
+      kInputIndicatorCatIdleLookBackTurnMilliseconds;
+  constexpr double glanceEnd =
+      turningEnd +
+      kInputIndicatorCatIdleLookBackGlanceMilliseconds;
+
+  if (cycleElapsed <
+      kInputIndicatorCatIdleLookBackHoldMilliseconds) {
+    return result;
+  }
+  if (cycleElapsed < headTiltLeftEnd) {
+    const double progress =
+        (
+            cycleElapsed -
+            kInputIndicatorCatIdleLookBackHoldMilliseconds
+        ) /
+        kInputIndicatorCatIdleLookBackHeadTiltMilliseconds;
+    result.frame.phase =
+        InputIndicatorCatIdleLookBackPhase::HeadTiltLeft;
+    result.frame.progress = progress;
+    result.frame.headTilt =
+        -std::sin(progress * kPi);
+    result.frame.active = true;
+    return result;
+  }
+  if (cycleElapsed < firstSettleEnd) {
+    return result;
+  }
+  if (cycleElapsed < headTiltRightEnd) {
+    const double progress =
+        (cycleElapsed - firstSettleEnd) /
+        kInputIndicatorCatIdleLookBackHeadTiltMilliseconds;
+    result.frame.phase =
+        InputIndicatorCatIdleLookBackPhase::HeadTiltRight;
+    result.frame.progress = progress;
+    result.frame.headTilt =
+        std::sin(progress * kPi);
+    result.frame.active = true;
+    return result;
+  }
+  if (cycleElapsed < secondSettleEnd) {
+    return result;
+  }
+  if (cycleElapsed < turningEnd) {
+    const double progress =
+        (cycleElapsed - secondSettleEnd) /
+        kInputIndicatorCatIdleLookBackTurnMilliseconds;
+    result.frame.phase =
+        InputIndicatorCatIdleLookBackPhase::Turning;
+    result.frame.progress = progress;
+    result.frame.amount =
+        smoothstep01(progress);
+    result.frame.active = true;
+    return result;
+  }
+  if (cycleElapsed < glanceEnd) {
+    result.frame.phase =
+        InputIndicatorCatIdleLookBackPhase::GlanceHold;
+    result.frame.progress =
+        (cycleElapsed - turningEnd) /
+        kInputIndicatorCatIdleLookBackGlanceMilliseconds;
+    result.frame.amount = 1;
+    result.frame.active = true;
+    return result;
+  }
+
+  const double progress =
+      (cycleElapsed - glanceEnd) /
+      kInputIndicatorCatIdleLookBackReturnMilliseconds;
+  result.frame.phase =
+      InputIndicatorCatIdleLookBackPhase::Returning;
+  result.frame.progress =
+      std::clamp(progress, 0.0, 1.0);
+  result.frame.amount =
+      1.0 -
+      smoothstep01(result.frame.progress);
+  result.frame.active = true;
+  return result;
+}
+
+InputIndicatorPoint inputIndicatorCatIdleLookBackPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleLookBackFrame &frame
+)
+{
+  if (!inputIndicatorCatArtworkFrameIsIdle(
+          pose.artworkFrame
+      ) ||
+      !finitePoint(point)) {
+    return point;
+  }
+
+  const double amount =
+      std::isfinite(frame.amount)
+          ? std::clamp(frame.amount, 0.0, 1.0)
+          : 0.0;
+  const double headTilt =
+      std::isfinite(frame.headTilt)
+          ? std::clamp(
+                frame.headTilt,
+                -1.0,
+                1.0
+            )
+          : 0.0;
+  if (amount <= 0 &&
+      headTilt == 0) {
+    return point;
+  }
+
+  const double shoulderWeight =
+      smoothstep01((point.y - 8.0) / 8.0);
+  const double headWeight =
+      smoothstep01((point.y - 12.0) / 7.5);
+  if (shoulderWeight <= 0 &&
+      headWeight <= 0) {
+    return point;
+  }
+
+  const auto original = point;
+  constexpr double pivotX = 15.0;
+  constexpr double pivotY = 13.0;
+  const double angle =
+      -headTilt * 0.07 * headWeight;
+  const double cosine = std::cos(angle);
+  const double sine = std::sin(angle);
+  const double x = point.x - pivotX;
+  const double y = point.y - pivotY;
+  point.x += (
+      pivotX +
+          x * cosine -
+          y * sine -
+      point.x
+  ) * headWeight;
+  point.y += (
+      pivotY +
+          x * sine +
+          y * cosine -
+      point.y
+  ) * headWeight;
+
+  const double side =
+      frame.directionRight ? 1.0 : -1.0;
+  const double normalizedX =
+      (point.x - pivotX) / 5.0;
+  const double turningSide =
+      std::clamp(
+          side * normalizedX,
+          0.0,
+          1.0
+      );
+  const double horizontalScale =
+      1.0 -
+      0.22 * headWeight * amount;
+  point.x =
+      pivotX +
+      (point.x - pivotX) * horizontalScale +
+      side *
+          amount *
+          (
+              1.45 * headWeight +
+              0.65 * shoulderWeight
+          ) +
+      side *
+          0.75 *
+          turningSide *
+          turningSide *
+          headWeight *
+          amount;
+  point.y -=
+      0.45 *
+      turningSide *
+      headWeight *
+      amount;
+
+  const double displacement =
+      std::hypot(
+          point.x - original.x,
+          point.y - original.y
+      );
+  const double maximumDisplacement =
+      1.2 + 1.6 * amount;
+  if (displacement > maximumDisplacement) {
+    const double scale =
+        maximumDisplacement / displacement;
+    point = {
+        .x =
+            original.x +
+            (point.x - original.x) *
+                scale,
+        .y =
+            original.y +
+            (point.y - original.y) *
+                scale,
+    };
+  }
+  return point;
+}
+
+InputIndicatorPoint inputIndicatorCatIdleRearTailPoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatIdleLookBackFrame &frame
+)
+{
+  if (!inputIndicatorCatArtworkFrameIsIdle(
+          pose.artworkFrame
+      ) ||
+      !frame.tailActive ||
+      !finitePoint(point) ||
+      !std::isfinite(frame.tailSway)) {
+    return point;
+  }
+  const double sway =
+      std::clamp(frame.tailSway, -1.0, 1.0);
+  if (point.x > 7.0 ||
+      point.y > 8.0) {
+    return point;
+  }
+  const double rootWeight =
+      smoothstep01((7.5 - point.x) / 4.5);
+  const double verticalWeight =
+      smoothstep01((8.2 - point.y) / 2.5);
+  const double weight =
+      rootWeight * verticalWeight;
+  point.x += 0.20 * sway * weight;
+  point.y += 0.90 * sway * weight;
+  return point;
+}
+
+static InputIndicatorPoint inputIndicatorCatIdleRearStartlePoint(
+    const InputIndicatorCatPose &pose,
+    InputIndicatorPoint point,
+    const InputIndicatorCatStartleFrame &frame
+)
+{
+  if (!frame.active ||
+      !inputIndicatorCatArtworkFrameIsIdle(
+          pose.artworkFrame
+      ) ||
+      !finitePoint(point)) {
+    return point;
+  }
+  const double headWeight =
+      smoothstep01(
+          (point.y - 12.0) / 7.5
+      );
+  const double centerWeight =
+      1.0 -
+      smoothstep01(
+          std::abs(point.x - 15.0) / 7.0
+      );
+  point.y +=
+      frame.dorsalLift *
+      0.5 *
+      headWeight *
+      centerWeight;
+  return point;
+}
+
 InputIndicatorPoint inputIndicatorCatRoundedFacePoint(
     InputIndicatorPoint point,
     const InputIndicatorCatPose &pose,
@@ -937,7 +1335,8 @@ InputIndicatorPoint inputIndicatorCatArtworkPoint(
     InputIndicatorCatArtworkPart part,
     bool facesRight,
     double facingScaleX,
-    double bodyHeadingRadians
+    double bodyHeadingRadians,
+    const InputIndicatorCatIdleLookBackFrame &lookBackFrame
 )
 {
   const bool applyFaceRounding =
@@ -949,10 +1348,22 @@ InputIndicatorPoint inputIndicatorCatArtworkPoint(
                 point, pose, part
             )
           : point;
+  const auto lookBackPoint =
+      inputIndicatorCatIdleLookBackPoint(
+          pose,
+          facePoint,
+          lookBackFrame
+      );
   if (part == InputIndicatorCatArtworkPart::Far) {
+    const auto tailPoint =
+        inputIndicatorCatIdleRearTailPoint(
+            pose,
+            lookBackPoint,
+            lookBackFrame
+        );
     const auto startlePoint =
         inputIndicatorCatStartlePoint(
-            facePoint, startleFrame, false
+            tailPoint, startleFrame, false
         );
     return inputIndicatorCatBodyPoint(
         startlePoint,
@@ -963,17 +1374,34 @@ InputIndicatorPoint inputIndicatorCatArtworkPoint(
   }
 
   const auto torsoPoint =
-      inputIndicatorCatTorsoPoint(pose, facePoint);
-  const auto tailPoint =
-      inputIndicatorCatIdleTailPoint(
-          torsoPoint, tailFrame
+      inputIndicatorCatTorsoPoint(
+          pose, lookBackPoint
       );
+  const auto tailPoint =
+      lookBackFrame.tailActive &&
+              inputIndicatorCatArtworkFrameIsIdle(
+                  pose.artworkFrame
+              )
+          ? inputIndicatorCatIdleRearTailPoint(
+                pose,
+                torsoPoint,
+                lookBackFrame
+            )
+          : inputIndicatorCatIdleTailPoint(
+                torsoPoint, tailFrame
+            );
   const auto startlePoint =
       inputIndicatorCatStartlePoint(
           tailPoint, startleFrame, true
       );
+  const auto rearStartlePoint =
+      inputIndicatorCatIdleRearStartlePoint(
+          pose,
+          startlePoint,
+          startleFrame
+      );
   return inputIndicatorCatBodyPoint(
-      startlePoint,
+      rearStartlePoint,
       facesRight,
       facingScaleX,
       bodyHeadingRadians

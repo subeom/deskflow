@@ -540,22 +540,22 @@ constexpr MacInputIndicatorRenderModel macInputIndicatorRenderModel(
         .mirrorsWithMotion = true,
         .sourceFacesRight = true,
         .silhouetteBounds = {
-            .x = 1, .y = 1.5, .width = 28, .height = 17.5
+            .x = 1, .y = 1.5, .width = 28, .height = 22.5
         },
         .headBounds = {
-            .x = 18, .y = 8, .width = 8, .height = 8
+            .x = 9.5, .y = 12.5, .width = 12.5, .height = 9
         },
         .torsoBounds = {
-            .x = 8, .y = 4.5, .width = 16, .height = 10
+            .x = 7.5, .y = 3.5, .width = 15, .height = 14
         },
         .pawBounds = {
-            .x = 3.5, .y = 2.5, .width = 23, .height = 5.5
+            .x = 3.0, .y = 2.5, .width = 19.5, .height = 5.0
         },
         .tailBounds = {
-            .x = 1, .y = 4, .width = 14, .height = 8
+            .x = 1, .y = 3.5, .width = 10, .height = 7.5
         },
         .languageBounds = {
-            .x = 12.99847, .y = 4.62789, .width = 9, .height = 8
+            .x = 10.5, .y = 7, .width = 9, .height = 8
         },
     };
   case InputIndicatorCompanion::Dog:

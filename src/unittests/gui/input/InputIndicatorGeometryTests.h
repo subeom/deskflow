@@ -43,6 +43,9 @@ private Q_SLOTS:
   void catRenderModelUsesSideProfileAndPersistentFacing();
   void catTorsoContourExpandsWithoutPadPrimitive();
   void catArtworkFramesFollowApprovedPoseSheet();
+  void catIdleLookBackTimelineHoldsTurnsAndReturns();
+  void catIdleLookBackDeformsOnlyUpperHead();
+  void catIdleRearIsTallAndLookBackStaysContained();
   void catFaceRoundingPreservesIdleRearAndSoftensMovingPoses();
   void catIdleRearViewRemovesSideProfile();
   void catIdleRearSupportPreservesTangents();
@@ -53,8 +56,9 @@ private Q_SLOTS:
   void coreTextInkBoundsExposeGlyphOrigin();
   void coreTextCatGlyphPixelsStayInsideSilhouette();
   void catStartleRenderKeepsLabelAndCanvasStable();
-  void catIdleTailMotionChangesOnlyTailPixels();
+  void catIdleRearTailSwaysWithoutBodyPixels();
   void catPanelIdleTailFrameRepaints();
+  void catPanelLookBackKeepsFrameAndPawsStable();
   void catPoseUsesDistinctSeatedWalkRunGeometry();
   void companionPaletteUsesSourceBodiesAndReadableGlyph();
   void companionSourceBodiesRasterDistinctAtOneAndTwoX();
