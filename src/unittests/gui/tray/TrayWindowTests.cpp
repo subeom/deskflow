@@ -210,6 +210,11 @@ QString quitShortcut()
                                          : QKeySequence(QKeySequence::Quit).toString(QKeySequence::PortableText);
 }
 
+QString minimizeToTrayText()
+{
+  return deskflow::platform::isMac() ? QStringLiteral("&Hide Deskflow") : QStringLiteral("&Minimize to tray");
+}
+
 // The menu of the tray as it is when the window is shown (minimize) or hidden (open): the two of them never show both
 // at the start, as the window has not been hidden yet
 QStringList trayMenu(
@@ -226,7 +231,7 @@ QStringList trayMenu(
           QStringLiteral("view-refresh")),
       row(stop, QStringLiteral("Ctrl+T"), true, stopEnabled, stopIcon),
       QStringLiteral("---"),
-      row(QStringLiteral("&Minimize to tray"), {}, minimizeShown, true, QStringLiteral("window-minimize-pip"), 1),
+      row(minimizeToTrayText(), {}, minimizeShown, true, QStringLiteral("window-minimize-pip"), 1),
       row(QStringLiteral("&Open Deskflow"), {}, openShown, true, QStringLiteral("window-restore-pip"), 1),
       QStringLiteral("---"),
       row(QStringLiteral("&Quit"), quitShortcut(), true, true, QStringLiteral("application-exit")),
@@ -327,7 +332,7 @@ void TrayWindowTests::systemLook_theWindowAndTheMenuTakeTurnsToOfferTheWindow()
 {
   auto window = makeWindow();
   const auto *menu = Access::trayIcon(*window)->contextMenu();
-  const auto *minimize = actionNamed(menu, QStringLiteral("&Minimize to tray"));
+  const auto *minimize = actionNamed(menu, minimizeToTrayText());
   const auto *open = actionNamed(menu, QStringLiteral("&Open Deskflow"));
   QVERIFY(minimize && open);
 
@@ -648,7 +653,28 @@ void TrayWindowTests::deskflowLook_menuBarHasASharingMenuWithEveryRowAndDimsTheO
   QCOMPARE(rows().at(1)->text(), QStringLiteral("Rest&art"));
   QCOMPARE(rows().at(2)->text(), QStringLiteral("Stop"));
   QCOMPARE(rows().at(3)->text(), QStringLiteral("Test connection"));
-  QCOMPARE(rows().at(5)->text(), QStringLiteral("&Minimize to tray"));
+  QCOMPARE(
+      rows().at(5)->text(),
+      minimizeToTrayText()
+  );
+  QAction *nativePreferences = nullptr;
+  if (mac) {
+    for (auto *action : file->actions()) {
+      if (action->menuRole() == QAction::PreferencesRole) {
+        nativePreferences = action;
+        break;
+      }
+    }
+    QVERIFY(nativePreferences);
+    auto *settings = Access::sharedActions(*window).constLast();
+    QVERIFY(nativePreferences != settings);
+    QCOMPARE(settings->menuRole(), QAction::NoRole);
+    auto *headerMenu = window->findChild<QMenu *>(QStringLiteral("headerMenu"));
+    if (headerMenu) {
+      QVERIFY(headerMenu->actions().contains(settings));
+      QVERIFY(!headerMenu->actions().contains(nativePreferences));
+    }
+  }
   // no row comes and goes: a row that does not apply is dimmed
   for (const auto *action : rows())
     QVERIFY(action->isVisible());
@@ -668,6 +694,12 @@ void TrayWindowTests::deskflowLook_menuBarHasASharingMenuWithEveryRowAndDimsTheO
   QCOMPARE(rows().at(1)->shortcut(), QKeySequence(QStringLiteral("Ctrl+S")));
   // the icons are for the menus that Qt draws, and the menu bar of macOS has none
   QCOMPARE(rows().at(0)->icon().isNull(), mac);
+  if (nativePreferences) {
+    auto *shell = Access::shell(*window);
+    shell->showPage(QStringLiteral("home"));
+    nativePreferences->trigger();
+    QCOMPARE(shell->currentPageId(), QStringLiteral("settings.general"));
+  }
 }
 
 void TrayWindowTests::deskflowLook_menuBarOfAClientCanTestTheConnection()

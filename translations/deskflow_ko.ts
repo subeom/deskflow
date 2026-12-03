@@ -1649,6 +1649,10 @@ A bound IP is now invalid, you may need to restart the server.</source>
         <translation>트레이로 최소화(&amp;M)</translation>
     </message>
     <message>
+        <source>&amp;Hide %1</source>
+        <translation>%1 가리기(&amp;H)</translation>
+    </message>
+    <message>
         <source>&amp;Quit</source>
         <translation>종료(&amp;Q)</translation>
     </message>

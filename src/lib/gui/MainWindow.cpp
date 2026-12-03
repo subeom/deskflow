@@ -142,6 +142,7 @@ MainWindow::MainWindow(std::shared_ptr<deskflow::gui::startup::StartupRegistrati
       m_actionTrayQuit{new QAction(this)},
       m_actionRestore{new QAction(this)},
       m_actionSettings{new QAction(this)},
+      m_actionMacPreferences{new QAction(this)},
       m_actionStartCore{new QAction(this)},
       m_actionRestartCore{new QAction(this)},
       m_actionStopCore{new QAction(this)},
@@ -174,8 +175,18 @@ MainWindow::MainWindow(std::shared_ptr<deskflow::gui::startup::StartupRegistrati
   m_actionTrayQuit->setMenuRole(QAction::NoRole);
 
   m_actionSettings->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
-  m_actionSettings->setMenuRole(QAction::PreferencesRole);
-  m_actionSettings->setShortcut(QKeySequence::Preferences);
+  // A macOS menu-role action must belong only to the native menu; reusing it in the header makes Cocoa merge an
+  // unrelated proxy item that does not reliably dispatch Preferences.
+  m_actionSettings->setMenuRole(
+      deskflow::platform::isMac() ? QAction::NoRole : QAction::PreferencesRole
+  );
+  if (deskflow::platform::isMac()) {
+    m_actionMacPreferences->setIcon(m_actionSettings->icon());
+    m_actionMacPreferences->setMenuRole(QAction::PreferencesRole);
+    m_actionMacPreferences->setShortcut(QKeySequence::Preferences);
+  } else {
+    m_actionSettings->setShortcut(QKeySequence::Preferences);
+  }
 
   m_actionStartCore->setIcon(QIcon::fromTheme(QStringLiteral("system-run")));
   m_actionStartCore->setMenuRole(QAction::NoRole);
@@ -421,6 +432,7 @@ void MainWindow::connectSlots()
   connect(m_actionTrayQuit, &QAction::triggered, this, &MainWindow::close);
   connect(m_actionRestore, &QAction::triggered, this, &MainWindow::showAndActivate);
   connect(m_actionSettings, &QAction::triggered, this, &MainWindow::openSettings);
+  connect(m_actionMacPreferences, &QAction::triggered, this, &MainWindow::openSettings);
   connect(m_actionStartCore, &QAction::triggered, this, &MainWindow::startCore);
   connect(m_actionRestartCore, &QAction::triggered, this, &MainWindow::resetCore);
   connect(m_actionStopCore, &QAction::triggered, this, &MainWindow::stopCore);
@@ -1228,7 +1240,12 @@ void MainWindow::createMenuBar()
     m_menuFile->addAction(m_actionQuit);
   }
 
-  m_menuEdit->addAction(m_actionSettings);
+  if (deskflow::platform::isMac()) {
+    if (!newLook)
+      m_menuEdit->addAction(m_actionMacPreferences);
+  } else {
+    m_menuEdit->addAction(m_actionSettings);
+  }
 
   m_menuView->addAction(m_logDock->toggleViewAction());
 
@@ -1270,7 +1287,7 @@ void MainWindow::createSharingMenu()
   m_sharingMinimize = make(QStringLiteral("sidebar-simple"), &MainWindow::hide);
   // Preferences and Quit are what the menu of the application of macOS takes by their roles; elsewhere Quit ends the menu
   if (mac) {
-    m_menuFile->addAction(m_actionSettings);
+    m_menuFile->addAction(m_actionMacPreferences);
     m_menuFile->addAction(m_actionQuit);
   } else {
     m_menuFile->addSeparator();
@@ -2118,12 +2135,15 @@ void MainWindow::updateText()
   m_menuView->setTitle(tr("&View"));
   m_menuHelp->setTitle(tr("&Help"));
 
-  m_actionMinimize->setText(tr("&Minimize to tray"));
+  m_actionMinimize->setText(
+      deskflow::platform::isMac() ? tr("&Hide %1").arg(kAppName) : tr("&Minimize to tray")
+  );
   m_actionQuit->setText(tr("&Quit"));
   m_actionTrayQuit->setText(tr("&Quit"));
   //: %1 will be the replaced with the appname
   m_actionRestore->setText(tr("&Open %1").arg(kAppName));
   m_actionSettings->setText(tr("&Preferences"));
+  m_actionMacPreferences->setText(m_actionSettings->text());
   m_actionStartCore->setText(tr("&Start"));
   m_actionRestartCore->setText(tr("Rest&art"));
   m_actionStopCore->setText(tr("S&top"));
