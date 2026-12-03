@@ -40,18 +40,28 @@ ClipboardSharePolicy::Decision ClipboardSharePolicy::apply(Clipboard &clipboard)
 
   Content content;
   std::string text;
+  bool otherFormat = false;
   if (clipboard.open(time)) {
     if (clipboard.has(IClipboard::Format::Text)) {
       text = clipboard.get(IClipboard::Format::Text);
       content.text = text.size();
     }
-    content.html = clipboard.has(IClipboard::Format::HTML);
-    content.bitmap = clipboard.has(IClipboard::Format::Bitmap);
+    for (int format = 0; format != static_cast<int>(IClipboard::Format::TotalFormats); ++format) {
+      const auto clipboardFormat = static_cast<IClipboard::Format>(format);
+      if (clipboardFormat == IClipboard::Format::Text)
+        continue;
+      const bool present = clipboard.has(clipboardFormat);
+      otherFormat = otherFormat || present;
+      if (clipboardFormat == IClipboard::Format::HTML)
+        content.html = present;
+      else if (clipboardFormat == IClipboard::Format::Bitmap)
+        content.bitmap = present;
+    }
     clipboard.close();
   }
 
   const auto decision = decide(content);
-  if (decision.action == Action::ShareText && !content.html && !content.bitmap) {
+  if (decision.action == Action::ShareText && !otherFormat) {
     // nothing to take out
     return decision;
   }

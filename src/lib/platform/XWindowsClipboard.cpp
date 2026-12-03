@@ -1,6 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
- * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
+ * SPDX-FileCopyrightText: (C) 2012 - 2016, 2026 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
  */
@@ -11,8 +11,10 @@
 #include "platform/XWindowsClipboard.h"
 
 #include "base/Stopwatch.h"
+#include "platform/ClipboardImage.h"
 #include "platform/XWindowsClipboardBMPConverter.h"
 #include "platform/XWindowsClipboardHTMLConverter.h"
+#include "platform/XWindowsClipboardRawConverter.h"
 #include "platform/XWindowsClipboardTextConverter.h"
 #include "platform/XWindowsClipboardUCS2Converter.h"
 #include "platform/XWindowsClipboardUTF8Converter.h"
@@ -62,6 +64,14 @@ XWindowsClipboard::XWindowsClipboard(Display *display, Window window, ClipboardI
   // add converters, most desired first
   m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display, "text/html"));
   m_converters.push_back(new XWindowsClipboardHTMLConverter(m_display, "application/x-moz-nativehtml"));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/gif", IClipboard::Format::GIF));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/svg+xml", IClipboard::Format::SVG));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/png", IClipboard::Format::PNG));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/jpeg", IClipboard::Format::JPEG));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/webp", IClipboard::Format::WebP));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "image/tiff", IClipboard::Format::TIFF));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "text/rtf", IClipboard::Format::RTF));
+  m_converters.push_back(new XWindowsClipboardRawConverter(m_display, "application/rtf", IClipboard::Format::RTF));
   m_converters.push_back(new XWindowsClipboardBMPConverter(m_display));
   m_converters.push_back(new XWindowsClipboardUTF8Converter(m_display, "text/plain;charset=UTF-8", true));
   m_converters.push_back(new XWindowsClipboardUTF8Converter(m_display, "text/plain;charset=utf-8", true));
@@ -273,7 +283,8 @@ void XWindowsClipboard::add(Format format, const std::string &data)
   assert(m_open);
   assert(m_owner);
 
-  LOG_DEBUG("add %d bytes to clipboard %d format: %d", data.size(), m_id, format);
+  const auto size = formatSize(data.size());
+  LOG_DEBUG("adding to clipboard %d, format: %d, size: %s", m_id, format, size.constData());
 
   const auto formatID = static_cast<int>(format);
   m_data[formatID] = data;
@@ -449,6 +460,26 @@ void XWindowsClipboard::doFillCache()
   } else {
     icccmFillCache();
   }
+
+  const auto bitmapID = static_cast<int>(Format::Bitmap);
+  const auto pngID = static_cast<int>(Format::PNG);
+  const auto added = [this](Format format) { return m_added[static_cast<int>(format)]; };
+  if (IClipboard::sourceToSend(Format::PNG, added) == Format::Bitmap) {
+    const auto png = deskflow::ClipboardImage::dibToImage(QByteArray::fromStdString(m_data[bitmapID]), "PNG");
+    m_data[pngID] = png.toStdString();
+    m_added[pngID] = !png.isEmpty();
+  }
+  if (!m_added[bitmapID]) {
+    const auto source = IClipboard::sourceToSend(Format::Bitmap, added);
+    if (source && *source != Format::Bitmap) {
+      const auto dib = deskflow::ClipboardImage::imageToDib(
+          QByteArray::fromStdString(m_data[static_cast<int>(*source)]),
+          deskflow::ClipboardImage::qtFormat(*source)
+      );
+      m_data[bitmapID] = dib.toStdString();
+      m_added[bitmapID] = !dib.isEmpty();
+    }
+  }
   m_checkCache = false;
   m_cached = true;
   m_cacheTime = m_timeOwned;
@@ -456,6 +487,7 @@ void XWindowsClipboard::doFillCache()
 
 void XWindowsClipboard::icccmFillCache()
 {
+  const auto added = [this](Format format) { return m_added[static_cast<int>(format)]; };
   LOG_DEBUG("icccm fill clipboard %d", m_id);
 
   // see if we can get the list of available formats from the selection.
@@ -483,7 +515,9 @@ void XWindowsClipboard::icccmFillCache()
     const auto formatID = static_cast<int>(converter->getFormat());
 
     // skip already handled targets
-    if (m_added[formatID]) {
+    if (m_added[formatID] ||
+        (converter->getFormat() != Format::Bitmap &&
+         IClipboard::isRedundantImage(converter->getFormat(), added))) {
       continue;
     }
 
@@ -630,6 +664,7 @@ bool XWindowsClipboard::motifOwnsClipboard() const
 
 void XWindowsClipboard::motifFillCache()
 {
+  const auto added = [this](Format format) { return m_added[static_cast<int>(format)]; };
   LOG_DEBUG("motif fill clipboard %d", m_id);
 
   // get the Motif clipboard header property from the root window
@@ -715,7 +750,9 @@ void XWindowsClipboard::motifFillCache()
     const auto formatID = static_cast<int>(converter->getFormat());
 
     // skip already handled targets
-    if (m_added[formatID]) {
+    if (m_added[formatID] ||
+        (converter->getFormat() != Format::Bitmap &&
+         IClipboard::isRedundantImage(converter->getFormat(), added))) {
       continue;
     }
 

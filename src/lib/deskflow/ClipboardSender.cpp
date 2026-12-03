@@ -59,9 +59,14 @@ void ClipboardSender::send(ClipboardID id, uint32_t sequence, const std::string 
 
   removeTransfer(id);
   m_queue.push_back(Transfer{id, sequence, data});
-  if (!m_waitingForFlush) {
+  if (!m_waitingForFlush)
     writeNextChunk();
-  }
+}
+
+void ClipboardSender::sendRemaining()
+{
+  while (!m_queue.empty())
+    writeNextChunk();
 }
 
 bool ClipboardSender::cancel(ClipboardID id)
@@ -85,20 +90,18 @@ void ClipboardSender::onChunkEvent(void *chunk)
 {
   ClipboardChunk::send(m_stream, chunk);
   if (ClipboardChunk::getMark(chunk) == ChunkType::DataEnd) {
-    if (const auto line = m_log.finish(TransferDirection::Sent, ClipboardChunk::getId(chunk), Clock::now())) {
+    if (const auto line = m_log.finish(TransferDirection::Sent, ClipboardChunk::getId(chunk), Clock::now()))
       LOG_INFO("%s", line->c_str());
-    }
   }
 }
 
 void ClipboardSender::onFlushed()
 {
   m_waitingForFlush = false;
-  if (m_queue.empty()) {
+  if (m_queue.empty())
     setBulkSend(false);
-  } else {
+  else
     writeNextChunk();
-  }
 }
 
 void ClipboardSender::writeNextChunk()
@@ -119,12 +122,10 @@ void ClipboardSender::writeNextChunk()
   );
   transfer.offset += size;
 
-  // the end chunk is a few bytes, so it goes with the last data chunk instead of costing another release
   if (transfer.offset >= transfer.data.size()) {
     ClipboardChunk::write(m_stream, transfer.id, transfer.sequence, ChunkType::DataEnd, {});
-    if (const auto line = m_log.finish(TransferDirection::Sent, transfer.id, Clock::now())) {
+    if (const auto line = m_log.finish(TransferDirection::Sent, transfer.id, Clock::now()))
       LOG_INFO("%s", line->c_str());
-    }
     m_queue.pop_front();
   }
 

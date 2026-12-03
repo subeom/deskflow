@@ -150,6 +150,10 @@ public:
   {
     return true;
   }
+  bool canDeferClipboard() const override
+  {
+    return true;
+  }
 
 private:
   deskflow::Computer *m_computer;

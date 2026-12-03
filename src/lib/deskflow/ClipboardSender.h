@@ -61,6 +61,9 @@ public:
 
   void send(ClipboardID id, uint32_t sequence, const std::string &data, bool paced);
 
+  //! Sends every remaining paced chunk ahead of the next input event.
+  void sendRemaining();
+
   //! Drops the paced transfer of \p id, whether it is running or waiting; true if there was one
   bool cancel(ClipboardID id);
 

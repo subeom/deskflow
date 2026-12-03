@@ -22,6 +22,7 @@ private Q_SLOTS:
   void paced_defaultChunkIs32KiB();
   void paced_streamIsReassembledByTheRealReceiver();
   void paced_inputWrittenBetweenFlushesIsNeverBehindMoreThanOneChunk();
+  void paced_sendRemainingFinishesBeforeInput();
   void paced_sendsTheIdsOneAfterTheOther();
   void paced_newTransferSupersedesTheRunningTransferOfTheSameId();
   void paced_newTransferSupersedesAQueuedTransferOfTheSameId();

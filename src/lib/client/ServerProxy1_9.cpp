@@ -9,6 +9,7 @@
 #include "client/Client.h"
 #include "common/ClipboardCapabilities.h"
 #include "common/MonitorCapabilities.h"
+#include "common/Settings.h"
 #include "deskflow/ClipboardIdPolicy.h"
 #include "deskflow/OptionTypes.h"
 #include "deskflow/ProtocolTypes.h"
@@ -166,7 +167,7 @@ void ServerProxy1_9::transformMouseWheel(int32_t &xDelta, int32_t &yDelta)
 
 bool ServerProxy1_9::shouldPaceClipboard() const
 {
-  return m_receivedSourceCapabilities;
+  return Settings::value(Settings::Core::ResponsiveClipboard).toBool() && m_receivedSourceCapabilities;
 }
 
 bool ServerProxy1_9::dataIsProofOfLife() const

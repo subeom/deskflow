@@ -285,6 +285,34 @@ void ClipboardSharePolicyTests::on_apply_keepsOnlyTheText()
   clipboard.close();
 }
 
+void ClipboardSharePolicyTests::on_apply_removesEveryNonTextFormat()
+{
+  Clipboard clipboard;
+  clipboard.open(0);
+  clipboard.empty();
+  clipboard.add(Format::Text, "text");
+  clipboard.add(Format::HTML, "<p>text</p>");
+  clipboard.add(Format::Bitmap, "bitmap");
+  clipboard.add(Format::GIF, "GIF89a");
+  clipboard.add(Format::SVG, "<svg/>");
+  clipboard.add(Format::PNG, "png");
+  clipboard.add(Format::JPEG, "jpeg");
+  clipboard.add(Format::RTF, "rtf");
+  clipboard.add(Format::WebP, "webp");
+  clipboard.add(Format::TIFF, "tiff");
+  clipboard.close();
+
+  const Policy policy(true);
+  QCOMPARE(static_cast<int>(policy.apply(clipboard).action), static_cast<int>(Policy::Action::ShareText));
+
+  Clipboard textOnly;
+  textOnly.open(0);
+  textOnly.empty();
+  textOnly.add(Format::Text, "text");
+  textOnly.close();
+  QCOMPARE(clipboard.marshall(), textOnly.marshall());
+}
+
 void ClipboardSharePolicyTests::on_apply_emptiesWhatIsNotShared_data()
 {
   QTest::addColumn<int>("textBytes");

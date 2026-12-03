@@ -73,6 +73,7 @@ This section contains general options it will begin with `[core]`
 | lastVersion   | M.m.p.t           | The version last run used for checking for updates |
 | port          | port #            | Port to use when connecting [default: 24800 |
 | preventSleep  | `true` or `false` | Prevent sleep when Deskflow is active [default: false] |
+| responsiveClipboard | `true` or `false` | Prioritize mouse and keyboard input while large clipboard transfers are in flight by pacing chunks, checking the local clipboard more often, and finishing clipboard data before a paste-like key press or click. **Off by default** for backward compatibility. [default: false] |
 | macHoldPointer | `true` or `false` | macOS server only. Keep the pointer of the Mac still while it is on a client, and hold it again when the system gives it back. **Off by default**: with `false` nothing of it is created (no notification observers, no timer) and nothing is logged. To turn it on set `macHoldPointer=true` here in `[core]` and restart the core. When on, see [macHoldPointer log lines](#macholdpointer-log-lines) [default: false] |
 | processMode   | `1` or `0`        | The mode we use to start the process Service or Desktop |
 | computerName  | string            | Name used to identify the computer [default: machine's hostname] |
@@ -348,11 +349,11 @@ This section contains options used when in server mode it will begin with `[serv
 
 |Option              |    Valid Values   |Description|
 |:-------------------|:-----------------:|:-----------|
-| clipboardSize      | int > 0           | Deskflow will send a maximum of `N` megabytes of clipboard data to another computer when the mouse transitions to that computer. Clients use the server's value for both sending and receiving.|
+| clipboardSize      | int > 0           | Deskflow will send a maximum of `N` megabytes of clipboard data to another computer when the mouse transitions to that computer. Clients use the server's value for both sending and receiving. (default: 3)|
 | clipboardTextOnly  | `true` or `false` | When `true` only plain text of up to 10 KB is shared, see [Share text only](#share-text-only-up-to-10-kb). `clipboardSize` is not used then. Needs `enableClipboard`. (default: false)|
 | defaultLockToComputerState| `true` or `false` | When this is true the cursor is locked to the new computer when switching (default: false)|
 | disableLockToComputer| `true` or `false` | If false pressing scroll lock will toggle your cursor to be locked to current computer. (default: false) |
-| enableClipboard    | `true` or `false` | When `true` the clipboard will be shared with all clients If set to ''true'' then clipboard shared and the ''clipboardSharingSize'' setting will be used. If set to false, then clipboard sharing will be disabled and the the ''clipboardSharingSize'' setting will be ignored.|
+| enableClipboard    | `true` or `false` | When `true` the clipboard will be shared with all clients. If set to `true`, clipboard sharing uses the `clipboardSize` setting. If set to false, clipboard sharing is disabled and the `clipboardSize` setting is ignored.|
 | enableHeartbeat    | `true` or `false` | Send a heartbeat to connected clients; this has been replaced by internal keep alive (default: false)|
 | enableSwitchDelay  | `true` or `false` | Switching will be delayed by the set value (default: false)|
 | enableSwitchDoubleTap  | `true` or `false` | Enables the doubletap to switch method (default: false)|

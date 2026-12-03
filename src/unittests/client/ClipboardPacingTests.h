@@ -19,6 +19,7 @@ private Q_SLOTS:
   void handshake_bothSidesAdvertiseTheClipboardCapability();
   void serverToClient_notNegotiated_keepsTheLegacyBytes_data();
   void serverToClient_notNegotiated_keepsTheLegacyBytes();
+  void serverToClient_responsiveOptionOff_keepsLegacyPacing();
   void serverToClient_negotiated_isPaced();
   void serverToClient_pacedStreamIsAcceptedByTheRealServerProxy();
   void serverToClient_pacedStreamWithInputInBetweenStillArrivesIntact();

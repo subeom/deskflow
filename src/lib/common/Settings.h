@@ -76,6 +76,8 @@ public:
     inline static const auto LastVersion = QStringLiteral("core/lastVersion");
     inline static const auto Port = QStringLiteral("core/port");
     inline static const auto PreventSleep = QStringLiteral("core/preventSleep");
+    // false preserves the original clipboard timing; true paces large transfers and checks the local clipboard sooner
+    inline static const auto ResponsiveClipboard = QStringLiteral("core/responsiveClipboard");
     // macOS server only (read nowhere else): true keeps the pointer of this Mac still while it is on a client, and
     // holds it again when the system gives it back (default false: off, nothing of the hold is created; false is also
     // the way it was before the hold)
@@ -388,6 +390,7 @@ private:
     , Core::LastVersion
     , Core::Port
     , Core::PreventSleep
+    , Core::ResponsiveClipboard
     , Core::MacHoldPointer
     , Core::ProcessMode
     , Core::EnableEnterCommand
@@ -478,6 +481,7 @@ private:
     , Gui::InputIndicatorEnabled
     , Core::PreventSleep
     , Core::MacHoldPointer
+    , Core::ResponsiveClipboard
     , Core::EnableEnterCommand
     , Core::EnableExitCommand
     , Client::DynamicConnectionRetry
@@ -540,13 +544,13 @@ private:
     , {InternalConfig::HasSwitchDelay, Server::EnableSwitchDelay}
     , {InternalConfig::HasSwitchDoubleTap, Server::EnableSwitchDoubleTap}
     , {InternalConfig::ClipboardSharing, Server::EnableClipboard}
+    , {InternalConfig::ClipboardSharingSize, Server::ClipboardSize}
     , {InternalConfig::DisableLockToScreen, Server::DisableLockToComputer}
     , {InternalConfig::DefaultLockToScreenState, Server::DefaultLockToComputerState}
     , {InternalConfig::SwitchDoubleTapDelay, Server::SwitchDoubleTap}
     , {InternalConfig::Win32KeepForeground, Server::Win32KeepForeground}
     , {InternalConfig::RelativeMouseMoves, Server::RelativeMouseMoves}
     , {InternalConfig::Protocol, Server::Protocol}
-    , {InternalConfig::ClipboardSharingSize, Server::ClipboardSize}
   };
 
 // Contains settings removed from server-configuration file

@@ -52,6 +52,17 @@ public:
     return false;
   }
 
+  //! Whether a clipboard sync may wait for idle and be finished before the next input
+  virtual bool canDeferClipboard() const
+  {
+    return false;
+  }
+
+  //! Send any clipboard transfer in progress in full, so input sent next arrives after it
+  virtual void finishClipboardTransfers()
+  {
+  }
+
   //@}
 
   // IComputer

@@ -14,6 +14,7 @@ class UnicodeTests : public QObject
 private Q_SLOTS:
   void initTestCase();
   void UTF16ToUTF8();
+  void UTF16ToUTF8_bomlessNativeCjk();
 
 private:
   Log m_log;

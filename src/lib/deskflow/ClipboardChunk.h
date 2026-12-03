@@ -13,6 +13,9 @@
 #include <cstddef>
 #include <string>
 
+#include <QByteArray>
+#include <QElapsedTimer>
+
 constexpr static auto s_clipboardChunkMetaSize = 7;
 
 namespace deskflow {
@@ -23,6 +26,7 @@ struct ClipboardChunkAssemblyState
 {
   size_t expectedSize = 0;
   bool active = false;
+  QElapsedTimer sinceStart;
 };
 
 class ClipboardChunk : public Chunk
@@ -39,7 +43,9 @@ public:
       ClipboardChunkAssemblyState &state, size_t maxDataSize
   );
 
+  static void send(deskflow::IStream *stream, const ClipboardChunk &clipboardChunk);
   static void send(deskflow::IStream *stream, void *data);
+  static QByteArray describeTransfer(size_t bytes, qint64 elapsedMs);
 
   //! Writes one clipboard message without building a ClipboardChunk first; the bytes equal those of send()
   static void

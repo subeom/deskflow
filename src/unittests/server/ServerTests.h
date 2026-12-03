@@ -56,6 +56,8 @@ private Q_SLOTS:
   void clipboardRewrite_withNewContentWhileTheCursorIsAway_isStillShared();
   void clipboardRewrite_rightAfterTheServerWroteTheClipboard_isIgnored();
   void clipboardRewrite_afterTheWindowHasPassed_isACopy();
+  void clipboardRewrite_afterResponsivePrimaryWrite_isIgnored();
+  void clipboardResponsive_legacyActiveClient_syncsWithoutDeferral();
   void clipboardRewrite_theSameTextCopiedOnAnotherComputer_movesTheOwnership();
   void clipboardOffForAComputer_primaryToTheOthers_skipsOnlyThatComputer();
   void clipboardOffForAComputer_whatItCopies_isNeitherSharedNorAnnounced();

@@ -18,7 +18,9 @@
 #include <libportal/portal.h>
 
 #include <cstdint>
+#include <atomic>
 #include <map>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -32,16 +34,14 @@ public:
   PortalInputCapture(EiComputer *computer, IEventQueue *events);
   ~PortalInputCapture();
 
-  // Get the clipboard for the specified ID
-  EiClipboard *getClipboard(ClipboardID id) const;
+  bool copyClipboard(ClipboardID id, IClipboard *clipboard) const;
+  bool setClipboard(ClipboardID id, const IClipboard *clipboard);
   void enable();
   void disable();
   void release();
   void release(double x, double y);
-  bool isActive() const
-  {
-    return m_isActive;
-  }
+  void claimClipboard();
+  bool isActive() const;
 
 private:
   void glibThread(const void *);
@@ -58,9 +58,10 @@ private:
   handleDeactivated(const XdpInputCaptureSession *session, const std::uint32_t activationId, const GVariant *options);
   void handleZonesChanged(XdpInputCaptureSession *session, const GVariant *options);
 
+  XdpInputCaptureSession *refSession();
   void handleSelectionTransfer(XdpSession *session, const char *mimeType, uint32_t serial) const;
-  void readClipboardSelection(XdpSession *session) const;
-  void claimClipboardOwnership(XdpSession *session) const;
+  bool readClipboardSelection(XdpSession *session);
+  void claimClipboardOwnership(XdpSession *session);
 
   /// g_signal_connect callback wrapper
   static void sessionClosed(XdpSession *session, const gpointer data)
@@ -165,7 +166,11 @@ private:
   };
 
   bool m_enabled = false;
-  bool m_isActive = false;
+  std::atomic<bool> m_isActive = false;
+  bool m_pendingClipboardClaim = false;
+  mutable std::mutex m_clipboardMutex;
+  std::mutex m_portalStateMutex;
+  uint64_t m_clipboardGeneration = 0;
   std::uint32_t m_activationId = 0;
 
   std::vector<XdpInputCapturePointerBarrier *> m_barriers;

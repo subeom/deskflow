@@ -747,9 +747,9 @@ void OSXComputer::hideCursorAgain()
 
 void OSXComputer::enable()
 {
-  // watch the clipboard
-  m_clipboardTimer = m_events->newTimer(1.0, nullptr);
-  m_events->addHandler(EventTypes::Timer, m_clipboardTimer, [this](const auto &) { checkClipboards(); });
+  if (!Settings::value(Settings::Core::ResponsiveClipboard).toBool() || m_isOnComputer) {
+    startClipboardPoll();
+  }
 
   m_axTimer = m_events->newTimer(1.0, nullptr);
   m_events->addHandler(EventTypes::Timer, m_axTimer, [this](const auto &) { checkAXPermissions(); });
@@ -864,11 +864,7 @@ void OSXComputer::disable()
   m_pointerHoldNotifications.reset();
   // FIXME -- allow system to enter power saving mode
 
-  if (m_clipboardTimer != nullptr) {
-    m_events->removeHandler(EventTypes::Timer, m_clipboardTimer);
-    m_events->deleteTimer(m_clipboardTimer);
-    m_clipboardTimer = nullptr;
-  }
+  stopClipboardPoll();
 
   if (m_axTimer != nullptr) {
     m_events->removeHandler(EventTypes::Timer, m_axTimer);
@@ -888,6 +884,10 @@ void OSXComputer::enter()
     m_pointerHold->disarm();
   }
   showCursor();
+  if (Settings::value(Settings::Core::ResponsiveClipboard).toBool()) {
+    checkClipboards();
+  }
+  startClipboardPoll();
 
   if (m_isPrimary) {
     // re-couple the mouse to the cursor, undoing the capture from leave()
@@ -926,6 +926,12 @@ void OSXComputer::leave()
     CGAssociateMouseAndMouseCursorPosition(false);
   }
 
+  if (Settings::value(Settings::Core::ResponsiveClipboard).toBool()) {
+    // a copy made since the last poll would otherwise wait until the pointer comes back
+    checkClipboards();
+    stopClipboardPoll();
+  }
+
   // now off computer
   m_isOnComputer = false;
   updateInputIndicatorLocalState();
@@ -937,13 +943,41 @@ void OSXComputer::leave()
   }
 }
 
-bool OSXComputer::setClipboard(ClipboardID, const IClipboard *src)
+bool OSXComputer::setClipboard(ClipboardID id, const IClipboard *src)
 {
+  // macos has one pasteboard, so writing the selection would overwrite the clipboard
+  if (id == kClipboardSelection) {
+    LOG_DEBUG("ignoring selection, macos has no selection");
+    return true;
+  }
+
   if (src != nullptr) {
     LOG_DEBUG("setting clipboard");
     Clipboard::copy(&m_pasteboard, src);
   }
   return true;
+}
+
+void OSXComputer::startClipboardPoll()
+{
+  if (m_clipboardTimer != nullptr) {
+    return;
+  }
+
+  // macos has no clipboard change notification; responsive mode polls faster while the pointer is here
+  const auto interval =
+      Settings::value(Settings::Core::ResponsiveClipboard).toBool() ? kClipboardPollSeconds : 1.0;
+  m_clipboardTimer = m_events->newTimer(interval, nullptr);
+  m_events->addHandler(EventTypes::Timer, m_clipboardTimer, [this](const auto &) { checkClipboards(); });
+}
+
+void OSXComputer::stopClipboardPoll()
+{
+  if (m_clipboardTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_clipboardTimer);
+    m_events->deleteTimer(m_clipboardTimer);
+    m_clipboardTimer = nullptr;
+  }
 }
 
 void OSXComputer::checkClipboards()

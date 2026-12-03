@@ -55,9 +55,12 @@ public:
   std::string get(Format) const override;
 
   void setFacade(IMSWindowsClipboardFacade &facade);
+  void logUnreadableFormats() const;
 
 private:
   void clearConverters();
+  bool isAvailable(Format) const;
+  std::string read(Format) const;
 
   UINT convertFormatToWin32(Format) const;
   HANDLE convertTextToWin32(const std::string &data) const;
@@ -75,6 +78,7 @@ private:
   static UINT s_ownershipFormat;
   IMSWindowsClipboardFacade *m_facade;
   bool m_deleteFacade;
+  bool m_wroteBitmap = false;
 };
 
 //! Clipboard format converter interface

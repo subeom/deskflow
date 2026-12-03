@@ -125,6 +125,16 @@ void ClientProxy1_6::grabClipboard(ClipboardID id)
   ClientProxy1_5::grabClipboard(id);
 }
 
+void ClientProxy1_6::finishClipboardTransfers()
+{
+  m_sender.sendRemaining();
+}
+
+bool ClientProxy1_6::canDeferClipboard() const
+{
+  return shouldPaceClipboard();
+}
+
 bool ClientProxy1_6::recvClipboard()
 {
   // parse message

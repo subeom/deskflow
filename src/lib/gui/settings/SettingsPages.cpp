@@ -597,6 +597,21 @@ SettingsPage *SettingsPages::buildSecurity()
       limit->setValue(usual ? static_cast<int>(usual) : 1);
     }
   });
+
+  auto *clipboardPerformance =
+      page->addCard(tx(QT_TRANSLATE_NOOP("SettingsPages", "Clipboard transfer")));
+  clipboardPerformance->setObjectName(QStringLiteral("cardClipboardTransfer"));
+  auto *responsive = addSwitch(
+      page, m_binder, clipboardPerformance, Settings::Core::ResponsiveClipboard,
+      tx(QT_TRANSLATE_NOOP("SettingsPages", "Responsive clipboard transfer")),
+      tx(QT_TRANSLATE_NOOP(
+          "SettingsPages",
+          "Keeps mouse and keyboard input responsive by pacing large clipboard transfers and checking for a clipboard "
+          "update before a key press or click. Large transfers can take longer."
+      ))
+  );
+  responsive->setObjectName(QStringLiteral("cbResponsiveClipboard"));
+
   markServerOnly(page, m_binder, clipboard);
   return page;
 }

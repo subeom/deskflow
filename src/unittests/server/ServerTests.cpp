@@ -1238,6 +1238,7 @@ void ServerTests::initTestCase()
 
 void ServerTests::cleanup()
 {
+  Settings::setValue(Settings::Core::ResponsiveClipboard);
   Settings::setValue(Settings::Server::ClipboardTextOnly);
   Settings::setValue(Settings::Server::ExperimentalMultiMonitor);
   Settings::setValue(Settings::Server::UseArrangement);
@@ -1912,6 +1913,34 @@ void ServerTests::clipboardRewrite_afterTheWindowHasPassed_isACopy()
   fill(rig.platform->pasteboard, 30, false, false);
   rig.grab(*rig.primary, kClipboardClipboard);
   QCOMPARE(rig.b->grabs(kClipboardClipboard), grabsOfB + 1);
+}
+
+void ServerTests::clipboardRewrite_afterResponsivePrimaryWrite_isIgnored()
+{
+  Settings::setValue(Settings::Core::ResponsiveClipboard, true);
+  ClipboardRig rig;
+  fill(rig.a->own(kClipboardClipboard), 30, false, false);
+  rig.grab(*rig.a, kClipboardClipboard);
+  rig.changed(*rig.a, kClipboardClipboard);
+  QCOMPARE(received(rig.platform->received[kClipboardClipboard]), bytes(marshalled(30)));
+  const auto grabsOfB = rig.b->grabs(kClipboardClipboard);
+
+  fill(rig.platform->pasteboard, 30, false, false);
+  rig.grab(*rig.primary, kClipboardClipboard);
+  QCOMPARE(rig.b->grabs(kClipboardClipboard), grabsOfB);
+}
+
+void ServerTests::clipboardResponsive_legacyActiveClient_syncsWithoutDeferral()
+{
+  Settings::setValue(Settings::Core::ResponsiveClipboard, true);
+  ClipboardRig rig;
+  rig.events.timersExist = true;
+  fill(rig.platform->pasteboard, 30, false, false);
+  rig.grab(*rig.primary, kClipboardClipboard);
+
+  QVERIFY(rig.switchTo("A"));
+  QCOMPARE(received(rig.a->received(kClipboardClipboard)), bytes(marshalled(30)));
+  QCOMPARE(rig.events.timersStarted, 0);
 }
 
 // The user copies the same text on another computer to take the clipboard: that is a grab like any other

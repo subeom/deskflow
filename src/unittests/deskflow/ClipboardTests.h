@@ -23,6 +23,12 @@ private Q_SLOTS:
   void unMarshalText();
   void unMarshalLongerText();
   void unMarshalTextAndHtml();
+  void marshalGifAndSvg();
+  void sourceToSend_pngAndJpeg_sendsOnlyPng();
+  void sourceToSend_bitmapOnly_sendsBitmapAndPng();
+  void sourceToSend_bitmapAndJpeg_sendsJpegWithBitmapFallback();
+  void sourceToSend_webpBesidePng_sendsOnlyPng();
+  void sourceToSend_bitmapFromImageFile_preservesLegacyFallback();
   void equalClipboards();
 
 private:

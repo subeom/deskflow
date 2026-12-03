@@ -182,11 +182,7 @@ bool EiComputer::getClipboard(ClipboardID id, IClipboard *clipboard) const
 {
   // If using portal input capture, get clipboard from there
   if (m_portalInputCapture) {
-    const auto sourceClipboard = m_portalInputCapture->getClipboard(id);
-    if (!sourceClipboard) {
-      return false;
-    }
-    return IClipboard::copy(clipboard, sourceClipboard);
+    return m_portalInputCapture->copyClipboard(id, clipboard);
   }
 
   // Otherwise use our own clipboard
@@ -490,11 +486,7 @@ bool EiComputer::setClipboard(ClipboardID id, const IClipboard *clipboard)
 
   // If using portal input capture, set clipboard there
   if (m_portalInputCapture) {
-    IClipboard *targetClipboard = m_portalInputCapture->getClipboard(id);
-    if (!targetClipboard) {
-      return false;
-    }
-    return IClipboard::copy(targetClipboard, clipboard);
+    return m_portalInputCapture->setClipboard(id, clipboard);
   }
 
   // Otherwise use our own clipboard
@@ -547,7 +539,8 @@ void EiComputer::setOptions(const OptionsList &options)
       if (it == options.end())
         break;
       m_maximumClipboardSize = *it;
-      LOG_DEBUG("computer received clipboard size limit: %zu KB", m_maximumClipboardSize);
+      const auto limit = IClipboard::formatSize(m_maximumClipboardSize * 1024);
+      LOG_DEBUG("computer received clipboard size limit: %s", limit.constData());
     }
   }
 }
@@ -916,12 +909,12 @@ void EiComputer::onMotionEvent(ei_event *event)
     m_bufferDY += dy;
     auto pixelDx = static_cast<std::int32_t>(m_bufferDX);
     auto pixelDy = static_cast<std::int32_t>(m_bufferDY);
-    if (pixelDx || pixelDy) {
-      LOG_VERBOSE("event: motion on secondary x=%d y=%d", pixelDx, pixelDy);
-      sendEvent(EventTypes::PrimaryComputerMotionOnSecondary, MotionInfo::alloc(pixelDx, pixelDy));
-      m_bufferDX -= pixelDx;
-      m_bufferDY -= pixelDy;
-    }
+    LOG_VERBOSE("event: motion on secondary x=%d y=%d", pixelDx, pixelDy);
+
+    // sent even when under a pixel, so the server knows a slow-moving mouse hasn't stopped
+    sendEvent(EventTypes::PrimaryComputerMotionOnSecondary, MotionInfo::alloc(pixelDx, pixelDy));
+    m_bufferDX -= pixelDx;
+    m_bufferDY -= pixelDy;
   }
 }
 

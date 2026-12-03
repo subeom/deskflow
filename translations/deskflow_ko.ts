@@ -2485,6 +2485,14 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>이 컴퓨터를 절전 모드로 전환하지 않음</translation>
     </message>
     <message>
+        <source>Responsive clipboard transfer</source>
+        <translation>반응형 클립보드 전송</translation>
+    </message>
+    <message>
+        <source>Keeps mouse and keyboard input responsive during large clipboard transfers.</source>
+        <translation>대용량 클립보드 전송 중에도 마우스와 키보드 입력 반응을 유지합니다.</translation>
+    </message>
+    <message>
         <source>Tray icon style</source>
         <translation>트레이 아이콘 스타일</translation>
     </message>
@@ -2821,6 +2829,18 @@ Enabling this setting will disable the server config GUI.</source>
     <message>
         <source>Clipboard</source>
         <translation>클립보드</translation>
+    </message>
+    <message>
+        <source>Clipboard transfer</source>
+        <translation>클립보드 전송</translation>
+    </message>
+    <message>
+        <source>Responsive clipboard transfer</source>
+        <translation>반응형 클립보드 전송</translation>
+    </message>
+    <message>
+        <source>Keeps mouse and keyboard input responsive by pacing large clipboard transfers and checking for a clipboard update before a key press or click. Large transfers can take longer.</source>
+        <translation>대용량 클립보드 전송을 나눠 보내고 키 입력이나 클릭 전에 업데이트를 확인해 마우스와 키보드 입력 반응을 유지합니다. 대용량 전송 시간은 늘어날 수 있습니다.</translation>
     </message>
     <message>
         <source>Connection</source>

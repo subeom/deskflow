@@ -30,6 +30,8 @@ public:
   void grabClipboard(ClipboardID id) override;
   void setClipboardDirty(ClipboardID id, bool dirty) override;
   bool recvClipboard() override;
+  void finishClipboardTransfers() override;
+  bool canDeferClipboard() const override;
 
 protected:
   std::string describeClipboardActivity() const override;

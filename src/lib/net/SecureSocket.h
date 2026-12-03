@@ -77,6 +77,7 @@ private:
   int secureConnect(int s);
   bool showCertificate() const;
   void checkResult(int n, int &retry);
+  bool hasPendingSecureData();
   void disconnect();
   //! Tell the client side why the secure handshake of this outgoing connection failed
   void sendSecureFailedEvent(deskflow::diagnosis::FailureKind kind);

@@ -22,6 +22,7 @@ private Q_SLOTS:
   void on_decide_countsBytesOfUtf8_data();
   void on_decide_countsBytesOfUtf8();
   void on_apply_keepsOnlyTheText();
+  void on_apply_removesEveryNonTextFormat();
   void on_apply_emptiesWhatIsNotShared_data();
   void on_apply_emptiesWhatIsNotShared();
   void on_apply_keepsTextThatFits();

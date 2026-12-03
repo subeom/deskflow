@@ -233,6 +233,28 @@ void ClipboardSenderTests::paced_inputWrittenBetweenFlushesIsNeverBehindMoreThan
   QVERIFY(dataChunks >= 8);
 }
 
+void ClipboardSenderTests::paced_sendRemainingFinishesBeforeInput()
+{
+  TestEventQueue events;
+  TestStream stream;
+  int target = 0;
+  ClipboardSender sender(&stream, &events, &target, "peer", kTestChunk);
+
+  sender.send(0, 0, marshalledText(8000), true);
+  QCOMPARE(stream.packets().size(), size_t{2});
+
+  sender.sendRemaining();
+  writeInput(stream);
+
+  const auto end = std::ranges::find_if(
+      stream.packets(), [](const auto &packet) { return markOf(packet) == ChunkType::DataEnd; }
+  );
+  QVERIFY(end != stream.packets().end());
+  QVERIFY(end - stream.packets().begin() + 1 < stream.packets().size());
+  QCOMPARE(stream.packets().back().substr(0, 4), std::string(kMsgDMouseMove, 4));
+  QVERIFY(sender.isBusy());
+}
+
 void ClipboardSenderTests::paced_sendsTheIdsOneAfterTheOther()
 {
   TestEventQueue events;

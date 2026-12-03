@@ -78,6 +78,7 @@ const QHash<QString, Effect> &table()
     restart(S::Client::YScrollScale);
     restart(S::Client::InvertXScroll);
     restart(S::Client::XScrollScale);
+    restart(S::Core::ResponsiveClipboard);
     // the Cloudflare Tunnel: the core is started behind it (see TunnelStartGuard)
     restart(S::Tunnel::Enabled);
     restart(S::Tunnel::Hostname);

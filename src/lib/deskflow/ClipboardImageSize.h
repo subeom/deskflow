@@ -19,6 +19,20 @@ struct ImageSize
   uint32_t height = 0;
 };
 
+inline constexpr uint32_t kMaxDecodedImageDimension = 32768;
+inline constexpr uint64_t kMaxDecodedImageBytes = 96 * 1024 * 1024;
+inline constexpr uint64_t kDecodedBytesPerPixelUpperBound = 8;
+
+inline bool fitsImageDecodeBudget(ImageSize size)
+{
+  if (size.width == 0 || size.height == 0 || size.width > kMaxDecodedImageDimension ||
+      size.height > kMaxDecodedImageDimension) {
+    return false;
+  }
+  const auto bytes = static_cast<uint64_t>(size.width) * size.height * kDecodedBytesPerPixelUpperBound;
+  return bytes <= kMaxDecodedImageBytes;
+}
+
 //! The size of a PNG, from its header (the IHDR chunk that has to come first); nothing if it is not a PNG
 std::optional<ImageSize> pngImageSize(std::string_view data);
 

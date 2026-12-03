@@ -26,7 +26,6 @@
 #include "deskflow/PacketStreamFilter.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/ProtocolUtil.h"
-#include "deskflow/StreamChunker.h"
 #include "deskflow/ipc/CoreIpc.h"
 #include "net/ConnectFailureKind.h"
 #include "net/IDataSocket.h"
@@ -323,9 +322,9 @@ bool Client::leave()
   m_computer->leave();
 
   if (m_enableClipboard) {
-    // send clipboards that we own and that have changed
+    // a copy is sent when it's made, and reading a large clipboard again here would block input
     for (ClipboardID id = 0; id < kClipboardEnd; ++id) {
-      if (m_ownClipboard[id]) {
+      if (m_ownClipboard[id] && !m_sentClipboard[id]) {
         sendClipboard(id);
       }
     }
@@ -830,11 +829,10 @@ void Client::handleClipboardGrabbed(const Event &event)
   m_sentClipboard[info->m_id] = false;
   m_timeClipboard[info->m_id] = 0;
 
-  // if we're not the active computer then send the clipboard now,
-  // otherwise we'll wait until we leave.
-  if (!m_active) {
+  // In responsive mode a copy can be read while this screen is active; otherwise keep the legacy leave-time read so a
+  // large clipboard cannot stall active input. An inactive screen has no input path to defer behind.
+  if (!m_active || Settings::value(Settings::Core::ResponsiveClipboard).toBool())
     sendClipboard(info->m_id);
-  }
 }
 
 void Client::handleHello()

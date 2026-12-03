@@ -17,7 +17,7 @@
 #include "deskflow/OptionTypes.h"
 #include "deskflow/ProtocolTypes.h"
 #include "deskflow/ProtocolUtil.h"
-#include "deskflow/StreamChunker.h"
+#include "deskflow/ipc/CoreIpc.h"
 #include "io/IStream.h"
 
 #include <cstring>
@@ -562,6 +562,9 @@ void ServerProxy::leave()
 
 void ServerProxy::setClipboard()
 {
+  // a large clipboard can hold keep-alives back past the timeout, but its chunks show the server is alive
+  resetKeepAliveAlarm();
+
   // parse
   ClipboardID id;
   uint32_t seq;
@@ -583,7 +586,6 @@ void ServerProxy::setClipboard()
         )) {
       LOG_INFO("%s", line->c_str());
     }
-
     // forward
     Clipboard clipboard;
     clipboard.unmarshall(m_clipboardDataCached, 0);

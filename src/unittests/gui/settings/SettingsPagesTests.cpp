@@ -180,6 +180,7 @@ QList<DialogKey> dialogKeys()
       {S::Gui::Autohide, Effect::Live},
       {S::Gui::AutoUpdateCheck, Effect::Live},
       {S::Core::PreventSleep, Effect::RestartSharing},
+      {S::Core::ResponsiveClipboard, Effect::RestartSharing},
       {S::Security::Certificate, Effect::RestartSharing},
       {S::Security::KeySize, Effect::RestartSharing},
       {S::Security::TlsEnabled, Effect::RestartSharing},
@@ -665,8 +666,8 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
   const auto folder = m_dir.path();
   struct Target
   {
-    bool autoHide, autoUpdate, preventSleep, closeToTray, mono, requireClient, tls, guiDebug, showVersion, logToFile,
-        enterOn, exitOn;
+    bool autoHide, autoUpdate, preventSleep, responsiveClipboard, closeToTray, mono, requireClient, tls, guiDebug,
+        showVersion, logToFile, enterOn, exitOn;
   };
   using S = Settings;
   // every one of them the other way from what it is by default
@@ -674,6 +675,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
       !S::defaultValue(S::Gui::Autohide).toBool(),
       !S::defaultValue(S::Gui::AutoUpdateCheck).toBool(),
       !S::defaultValue(S::Core::PreventSleep).toBool(),
+      !S::defaultValue(S::Core::ResponsiveClipboard).toBool(),
       !S::defaultValue(S::Gui::CloseToTray).toBool(),
       !S::defaultValue(S::Gui::SymbolicTrayIcon).toBool(),
       !S::defaultValue(S::Security::CheckPeers).toBool(),
@@ -700,6 +702,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
     choose(must<QComboBox>(pages, "comboAutoHide"), t.autoHide);
     setSwitch(must<ToggleSwitch>(pages, "cbAutoUpdate"), t.autoUpdate);
     setSwitch(must<ToggleSwitch>(pages, "cbPreventSleep"), t.preventSleep);
+    setSwitch(must<ToggleSwitch>(pages, "cbResponsiveClipboard"), t.responsiveClipboard);
     setSwitch(must<ToggleSwitch>(pages, "cbTlsEnabled"), t.tls);
     type(must<QLineEdit>(pages, "lineTlsCertPath"), certificate);
     choose(must<QComboBox>(pages, "comboTlsKeyLength"), 4096);
@@ -734,6 +737,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
     radio(t.autoHide ? "rbAutoHide" : "rbShowOnStart")->setChecked(true);
     check("cbAutoUpdate")->setChecked(t.autoUpdate);
     check("cbPreventSleep")->setChecked(t.preventSleep);
+    check("cbResponsiveClipboard")->setChecked(t.responsiveClipboard);
     group("groupSecurity")->setChecked(t.tls);
     line("lineTlsCertPath")->setText(certificate);
     auto *keyLength = dialog.findChild<QComboBox *>(QStringLiteral("comboTlsKeyLength"));
@@ -898,6 +902,12 @@ void SettingsPagesTests::pages_theServerSettingsFollowTheirRules()
   auto *clipboard = must<ToggleSwitch>(pages, "cbEnableClipboard");
   auto *textOnly = must<ToggleSwitch>(pages, "cbClipboardTextOnly");
   auto *limit = must<QSpinBox>(pages, "sbClipboardSizeLimit");
+  auto *responsive = must<ToggleSwitch>(pages, "cbResponsiveClipboard");
+
+  QVERIFY(!responsive->isChecked());
+  QVERIFY(responsive->isEnabled());
+  responsive->setChecked(true);
+  QCOMPARE(S::value(S::Core::ResponsiveClipboard).toBool(), true);
 
   // the clipboard is off: nothing of it can be set
   QVERIFY(!clipboard->isChecked());

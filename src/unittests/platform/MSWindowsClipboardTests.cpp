@@ -139,6 +139,27 @@ void MSWindowsClipboardTests::isOwnedByDeskflow()
   QVERIFY(clipboard.isOwnedByDeskflow());
 }
 
+void MSWindowsClipboardTests::gifCopyKeepsLegacyBitmapFallback()
+{
+  MSWindowsClipboard clipboard(NULL);
+  QVERIFY(clipboard.open(0));
+  QVERIFY(clipboard.empty());
+
+  clipboard.add(IClipboard::Format::GIF, std::string("GIF89a\0\x01\x02", 9));
+
+  std::string dib(sizeof(BITMAPINFOHEADER) + 4, '\0');
+  auto *raw = reinterpret_cast<quint8 *>(dib.data());
+  qToLittleEndian<quint32>(sizeof(BITMAPINFOHEADER), raw);
+  qToLittleEndian<qint32>(1, raw + 4);
+  qToLittleEndian<qint32>(1, raw + 8);
+  qToLittleEndian<quint16>(1, raw + 12);
+  qToLittleEndian<quint16>(32, raw + 14);
+  qToLittleEndian<quint32>(BI_RGB, raw + 16);
+  clipboard.add(IClipboard::Format::Bitmap, dib);
+
+  QVERIFY(IsClipboardFormatAvailable(CF_DIB));
+}
+
 void MSWindowsClipboardTests::normalisesMalformedMacBitmap()
 {
   // A 1x1 top-down macOS DIB that incorrectly declares a V5 header.

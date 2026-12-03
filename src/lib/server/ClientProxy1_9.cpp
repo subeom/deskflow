@@ -260,7 +260,7 @@ void ClientProxy1_9::setOptions(const OptionsList &options)
 
 bool ClientProxy1_9::shouldPaceClipboard() const
 {
-  return m_receivedInputCapabilities;
+  return Settings::value(Settings::Core::ResponsiveClipboard).toBool() && m_receivedInputCapabilities;
 }
 
 bool ClientProxy1_9::sendsClipboardId(ClipboardID id) const

@@ -23,4 +23,13 @@ void UnicodeTests::UTF16ToUTF8()
   QCOMPARE(result.c_str(), "hello");
 }
 
+void UnicodeTests::UTF16ToUTF8_bomlessNativeCjk()
+{
+  const std::u16string cjk{0x4e00, 0x4f00};
+  const std::string bytes(reinterpret_cast<const char *>(cjk.data()), cjk.size() * sizeof(char16_t));
+  const auto result = Unicode::UTF16ToUTF8(bytes);
+
+  QCOMPARE(result, std::string("\xe4\xb8\x80\xe4\xbc\x80"));
+}
+
 QTEST_MAIN(UnicodeTests)

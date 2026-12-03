@@ -30,6 +30,8 @@
 #include <cstring>
 #include <memory>
 
+#include <QScopeGuard>
+
 using namespace clipboardtest;
 
 namespace {
@@ -281,6 +283,7 @@ void ClipboardPacingTests::initTestCase()
 {
   QVERIFY(m_settingsDir.isValid());
   Settings::setSettingsFile(m_settingsDir.filePath(QStringLiteral("Deskflow.conf")));
+  Settings::setValue(Settings::Core::ResponsiveClipboard, true);
   static TestAppUtil util;
   m_log.setFilter(LogLevel::Level::Warning);
 }
@@ -361,6 +364,22 @@ void ClipboardPacingTests::serverToClient_negotiated_isPaced()
   QCOMPARE(clipboardSendingEvents(server.events), size_t{0});
   QCOMPARE(server.stream->packets().size(), size_t{2}); // start and the first 32 KiB chunk
   QCOMPARE(server.stream->bulkSendCalls(), std::vector<bool>({true}));
+}
+
+void ClipboardPacingTests::serverToClient_responsiveOptionOff_keepsLegacyPacing()
+{
+  Settings::setValue(Settings::Core::ResponsiveClipboard, false);
+  const auto restore = qScopeGuard([] { Settings::setValue(Settings::Core::ResponsiveClipboard, true); });
+
+  ServerSide server;
+  server.receiveCipc(InputPlatform::Windows, kInputCapabilityProtocolV19);
+  const ClipboardOf clipboard(marshalledText(100 * 1024));
+
+  server.proxy->setClipboard(0, &clipboard);
+
+  QCOMPARE(server.stream->packets().size(), size_t{0});
+  QCOMPARE(clipboardSendingEvents(server.events), size_t{3});
+  QVERIFY(server.stream->bulkSendCalls().empty());
 }
 
 void ClipboardPacingTests::serverToClient_pacedStreamIsAcceptedByTheRealServerProxy()
