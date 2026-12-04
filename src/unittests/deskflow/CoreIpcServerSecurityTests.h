@@ -26,8 +26,10 @@ private Q_SLOTS:
   void cleanupTestCase();
   void cleanup();
 
+  void crlfHelloRegistersClient();
   void rejectsMissingRegistrationAndWrongCapability();
   void exactCapabilityAuthorizesAndDisconnectRemovesIt();
+  void subscriptionReplaysCurrentLocalState();
   void malformedRawSubscriptionNeverAuthorizes();
   void malformedRawMessageRemovesExistingAuthorization();
   void ordinaryPayloadsContainingIndicatorNamesStayConnected();

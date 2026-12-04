@@ -49,6 +49,14 @@ set(DESKFLOW_VERSION_TWEAK 0)
 include(cmake/GitVersion.cmake)
 deskflow_git_version("${CMAKE_CURRENT_SOURCE_DIR}")
 
+# Release patches alternate by platform: macOS uses even patches and Windows uses odd patches.
+if(WIN32)
+  set(DESKFLOW_VERSION_MAJOR 2)
+  set(DESKFLOW_VERSION_MINOR 0)
+  set(DESKFLOW_VERSION_PATCH 37)
+  set(DESKFLOW_VERSION_TWEAK 0)
+endif()
+
 #generate vcpkg file if needed
 if(WIN32)
     if(VCPKG_QT)

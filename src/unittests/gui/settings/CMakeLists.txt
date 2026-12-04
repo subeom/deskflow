@@ -30,7 +30,7 @@ create_test(
 )
 target_include_directories(StartupRegistrationTests PRIVATE "${CMAKE_SOURCE_DIR}/src/lib/gui")
 
-if(APPLE)
+if(APPLE OR WIN32)
   create_test(
     NAME InputIndicatorSettingsTests
     DEPENDS gui

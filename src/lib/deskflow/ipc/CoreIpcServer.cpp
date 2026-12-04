@@ -17,6 +17,9 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
 #endif
 
 namespace deskflow::core::ipc {
@@ -114,8 +117,29 @@ bool CoreIpcServer::isAuthorizedIndicatorPeer(QLocalSocket *clientSocket) const
          ) == 0 &&
          peerPid > 0 && peerPid == static_cast<pid_t>(m_inputIndicatorGuiPid);
 #else
+#if defined(Q_OS_WIN)
+  DWORD peerPid = 0;
+  const auto descriptor =
+      reinterpret_cast<HANDLE>(
+          static_cast<uintptr_t>(
+              clientSocket
+                  ? clientSocket->socketDescriptor()
+                  : 0
+          )
+      );
+  return clientSocket &&
+      descriptor != INVALID_HANDLE_VALUE &&
+      descriptor != nullptr &&
+      GetNamedPipeClientProcessId(
+          descriptor, &peerPid
+      ) &&
+      peerPid > 0 &&
+      static_cast<qint64>(peerPid) ==
+          m_inputIndicatorGuiPid;
+#else
   Q_UNUSED(clientSocket)
   return false;
+#endif
 #endif
 }
 

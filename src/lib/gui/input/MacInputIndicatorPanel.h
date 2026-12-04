@@ -443,14 +443,18 @@ constexpr MacInputIndicatorRenderAlpha macInputIndicatorRenderAlpha(
   };
 }
 
-constexpr MacInputIndicatorPanelStyle
-macInputIndicatorPanelStyle(InputIndicatorCompanion companion = InputIndicatorCompanion::Cat, double idleScale = 1)
+constexpr MacInputIndicatorPanelStyle macInputIndicatorPanelStyle(
+    InputIndicatorCompanion companion = InputIndicatorCompanion::Cat, double idleScale = 1,
+    int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
+)
 {
   (void)companion;
-  const double boundedScale =
+  const double boundedIdleScale =
       idleScale >= 1.0
           ? idleScale <= kInputIndicatorIdleGrowthMaximumScale ? idleScale : kInputIndicatorIdleGrowthMaximumScale
           : 1.0;
+  const double boundedScale =
+      boundedIdleScale * inputIndicatorBaseScaleMultiplier(baseScalePercent);
   return {
       .width = 33 * boundedScale,
       .height = 31 * boundedScale,
@@ -471,9 +475,14 @@ macInputIndicatorPanelStyle(InputIndicatorCompanion companion = InputIndicatorCo
   };
 }
 
-constexpr InputIndicatorPoint macInputIndicatorDisplayPoint(InputIndicatorPoint point, double idleScale = 1)
+constexpr InputIndicatorPoint macInputIndicatorDisplayPoint(
+    InputIndicatorPoint point, double idleScale = 1,
+    int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
+)
 {
-  const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat, idleScale);
+  const auto style = macInputIndicatorPanelStyle(
+      InputIndicatorCompanion::Cat, idleScale, baseScalePercent
+  );
   return {
       .x = point.x * style.visualScale +
           (style.width -
@@ -487,27 +496,34 @@ constexpr InputIndicatorPoint macInputIndicatorDisplayPoint(InputIndicatorPoint 
 }
 
 constexpr InputIndicatorPoint macInputIndicatorCanvasPoint(
-    InputIndicatorPoint point, InputIndicatorCompanion companion = InputIndicatorCompanion::Cat, double idleScale = 1
+    InputIndicatorPoint point, InputIndicatorCompanion companion = InputIndicatorCompanion::Cat, double idleScale = 1,
+    int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
 )
 {
-  const auto display = macInputIndicatorDisplayPoint(point, idleScale);
-  const auto style = macInputIndicatorPanelStyle(companion, idleScale);
+  const auto display = macInputIndicatorDisplayPoint(point, idleScale, baseScalePercent);
+  const auto style = macInputIndicatorPanelStyle(companion, idleScale, baseScalePercent);
   return {
       .x = display.x + style.canvasOffsetX,
       .y = display.y + style.canvasOffsetY,
   };
 }
 
-constexpr InputIndicatorRect macInputIndicatorDisplayRect(const InputIndicatorRect &rect, double idleScale = 1)
+constexpr InputIndicatorRect macInputIndicatorDisplayRect(
+    const InputIndicatorRect &rect, double idleScale = 1,
+    int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
+)
 {
   const auto origin = macInputIndicatorDisplayPoint(
       {
           .x = rect.x,
           .y = rect.y,
       },
-      idleScale
+      idleScale,
+      baseScalePercent
   );
-  const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat, idleScale);
+  const auto style = macInputIndicatorPanelStyle(
+      InputIndicatorCompanion::Cat, idleScale, baseScalePercent
+  );
   return {
       .x = origin.x,
       .y = origin.y,
@@ -518,11 +534,12 @@ constexpr InputIndicatorRect macInputIndicatorDisplayRect(const InputIndicatorRe
 
 constexpr InputIndicatorRect macInputIndicatorCanvasRect(
     const InputIndicatorRect &rect, InputIndicatorCompanion companion = InputIndicatorCompanion::Cat,
-    double idleScale = 1
+    double idleScale = 1, int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
 )
 {
-  const auto origin = macInputIndicatorCanvasPoint({.x = rect.x, .y = rect.y}, companion, idleScale);
-  const auto style = macInputIndicatorPanelStyle(companion, idleScale);
+  const auto origin =
+      macInputIndicatorCanvasPoint({.x = rect.x, .y = rect.y}, companion, idleScale, baseScalePercent);
+  const auto style = macInputIndicatorPanelStyle(companion, idleScale, baseScalePercent);
   return {
       .x = origin.x,
       .y = origin.y,
@@ -532,12 +549,15 @@ constexpr InputIndicatorRect macInputIndicatorCanvasRect(
 }
 
 constexpr MacInputIndicatorLabelPreference macInputIndicatorDisplayLabelPreference(
-    deskflow::input::InputIndicatorSource source, InputIndicatorMotionState state, double idleScale = 1
+    deskflow::input::InputIndicatorSource source, InputIndicatorMotionState state, double idleScale = 1,
+    int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent
 )
 {
   const auto logical =
       macInputIndicatorLabelPreference(source, state);
-  const auto style = macInputIndicatorPanelStyle(InputIndicatorCompanion::Cat, idleScale);
+  const auto style = macInputIndicatorPanelStyle(
+      InputIndicatorCompanion::Cat, idleScale, baseScalePercent
+  );
   return {
       .pointSize =
           logical.pointSize * style.visualScale,
@@ -693,6 +713,8 @@ struct MacInputIndicatorPanelOptions
   int opacityPercent = macInputIndicatorPanelStyle().opacityPercent;
   int followSpeedPercent = 100;
   double idleGrowthMaxScale = kInputIndicatorIdleGrowthMaximumScale;
+  int cursorDistancePixels = kInputIndicatorCursorDistanceDefaultPixels;
+  int baseScalePercent = kInputIndicatorBaseScaleDefaultPercent;
   bool showOverFullScreen = true;
   InputIndicatorTone tone = InputIndicatorTone::Automatic;
 };

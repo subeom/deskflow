@@ -47,6 +47,9 @@ private:
   int daemonLoop();
   void saveLogLevel(const QString &logLevel) const;
   void setConfigFile(const QString &configFile);
+  void setInputIndicatorIdentity(
+      const QString &capability, qint64 guiProcessId
+  );
   void applyWatchdogCommand() const;
   void clearWatchdogCommand();
   void clearSettings();
@@ -61,5 +64,7 @@ private:
   FileLogOutputter *m_pFileLogOutputter = nullptr;
   deskflow::core::ipc::DaemonIpcServer *m_ipcServer = nullptr;
   QString m_configFile;
+  QString m_inputIndicatorCapability;
+  qint64 m_inputIndicatorGuiPid = 0;
   bool m_foreground = false;
 };

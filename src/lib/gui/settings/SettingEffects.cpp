@@ -43,6 +43,8 @@ const QHash<QString, Effect> &table()
     live(S::Gui::InputIndicatorOpacityPercent);
     live(S::Gui::InputIndicatorSpeedPercent);
     live(S::Gui::InputIndicatorIdleGrowthMaxScale);
+    live(S::Gui::InputIndicatorCursorDistancePixels);
+    live(S::Gui::InputIndicatorBaseScalePercent);
     live(S::Gui::InputIndicatorShowOverFullScreen);
     live(S::Gui::InputIndicatorTone);
     // the GUI logger listens for it

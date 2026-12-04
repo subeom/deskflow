@@ -170,7 +170,7 @@ QComboBox *addChoice(
 
 QSpinBox *addNumber(
     SettingsPage *page, SettingsBinder *binder, SettingCard *card, const QString &key, Text title, int minimum,
-    int maximum
+    int maximum, const std::function<QVariant(const QVariant &)> &stored = {}
 )
 {
   auto *row = page->addRow(card, std::move(title));
@@ -178,7 +178,14 @@ QSpinBox *addNumber(
   spin->setRange(minimum, maximum);
   spin->setMinimumWidth(120);
   row->addControl(spin);
-  binder->bindNumber(key, spin);
+  if (stored) {
+    binder->bind(
+        key, spin, spin, &QSpinBox::valueChanged, [spin] { return QVariant(spin->value()); },
+        [spin, stored](const QVariant &value) { spin->setValue(stored(value).toInt()); }
+    );
+  } else {
+    binder->bindNumber(key, spin);
+  }
   return spin;
 }
 
@@ -1026,7 +1033,7 @@ SettingsPage *SettingsPages::buildKeyboard()
         ->setObjectName(QStringLiteral("cbWin32KeepForeground"));
   }
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
   auto *inputIndicator = page->addCard(
       tx(QT_TRANSLATE_NOOP("SettingsPages", "Input source indicator"))
   );
@@ -1098,6 +1105,43 @@ SettingsPage *SettingsPages::buildKeyboard()
       }
   );
   indicatorPosition->setObjectName(QStringLiteral("comboInputIndicatorPosition"));
+  auto *indicatorCursorDistance = addNumber(
+      page, m_binder, inputIndicator, Settings::Gui::InputIndicatorCursorDistancePixels,
+      tx(QT_TRANSLATE_NOOP("SettingsPages", "Distance from cursor")),
+      deskflow::gui::input::kInputIndicatorCursorDistanceMinimumPixels,
+      deskflow::gui::input::kInputIndicatorCursorDistanceMaximumPixels,
+      [](const QVariant &stored) {
+        bool valid = false;
+        const int value = stored.toInt(&valid);
+        return QVariant(
+            valid && value >= deskflow::gui::input::kInputIndicatorCursorDistanceMinimumPixels &&
+                    value <= deskflow::gui::input::kInputIndicatorCursorDistanceMaximumPixels
+                ? value
+                : deskflow::gui::input::kInputIndicatorCursorDistanceDefaultPixels
+        );
+      }
+  );
+  indicatorCursorDistance->setSuffix(QStringLiteral(" px"));
+  indicatorCursorDistance->setObjectName(QStringLiteral("sbInputIndicatorCursorDistance"));
+  auto *indicatorBaseScale = addNumber(
+      page, m_binder, inputIndicator, Settings::Gui::InputIndicatorBaseScalePercent,
+      tx(QT_TRANSLATE_NOOP("SettingsPages", "Companion size")),
+      deskflow::gui::input::kInputIndicatorBaseScaleMinimumPercent,
+      deskflow::gui::input::kInputIndicatorBaseScaleMaximumPercent,
+      [](const QVariant &stored) {
+        bool valid = false;
+        const int value = stored.toInt(&valid);
+        return QVariant(
+            valid && value >= deskflow::gui::input::kInputIndicatorBaseScaleMinimumPercent &&
+                    value <= deskflow::gui::input::kInputIndicatorBaseScaleMaximumPercent
+                ? value
+                : deskflow::gui::input::kInputIndicatorBaseScaleDefaultPercent
+        );
+      }
+  );
+  indicatorBaseScale->setSingleStep(10);
+  indicatorBaseScale->setSuffix(QStringLiteral("%"));
+  indicatorBaseScale->setObjectName(QStringLiteral("sbInputIndicatorBaseScale"));
   auto *indicatorOpacity = addNumber(
       page, m_binder, inputIndicator, Settings::Gui::InputIndicatorOpacityPercent,
       tx(QT_TRANSLATE_NOOP("SettingsPages", "Badge opacity")), 60, 100
@@ -1118,6 +1162,18 @@ SettingsPage *SettingsPages::buildKeyboard()
   auto *indicatorNote = new InlineHint;
   indicatorNote->setObjectName(QStringLiteral("hintInputIndicatorSafety"));
   page->follow([indicatorNote] {
+#if defined(Q_OS_WIN)
+    indicatorNote->setText(
+        QCoreApplication::translate(
+            "SettingsPages",
+            "Shows the current input-source A/한 tag on a small companion beside the local mouse pointer. It reads only the "
+            "foreground window's keyboard layout and IME open/conversion state plus pointer position; it does not read "
+            "Accessibility focus, typed text, keys, caret contents, clipboard contents, application titles, URLs, "
+            "selections, values, or screenshots. The companion is hidden when that state is unavailable, protected, "
+            "on a console window, or belongs to Deskflow itself."
+        )
+    );
+#else
     indicatorNote->setText(
         QCoreApplication::translate(
             "SettingsPages",
@@ -1127,16 +1183,20 @@ SettingsPage *SettingsPages::buildKeyboard()
             "screenshots."
         )
     );
+#endif
   });
   inputIndicator->addNote(indicatorNote);
   m_binder->onRefresh([indicatorEnabled, indicatorCompanion, indicatorSpeed, indicatorIdleGrowthMax,
-                       indicatorShowOverFullScreen, indicatorPosition, indicatorOpacity, indicatorTone] {
+                       indicatorShowOverFullScreen, indicatorPosition, indicatorCursorDistance, indicatorBaseScale,
+                       indicatorOpacity, indicatorTone] {
     const bool enabled = Settings::isWritable() && indicatorEnabled->isChecked();
     indicatorCompanion->setEnabled(enabled);
     indicatorSpeed->setEnabled(enabled);
     indicatorIdleGrowthMax->setEnabled(enabled);
     indicatorShowOverFullScreen->setEnabled(enabled);
     indicatorPosition->setEnabled(enabled);
+    indicatorCursorDistance->setEnabled(enabled);
+    indicatorBaseScale->setEnabled(enabled);
     indicatorOpacity->setEnabled(enabled);
     indicatorTone->setEnabled(enabled);
   });

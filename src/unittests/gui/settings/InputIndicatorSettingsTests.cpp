@@ -50,6 +50,8 @@ void clearIndicatorSettings()
   Settings::setValue(Settings::Gui::InputIndicatorOpacityPercent);
   Settings::setValue(Settings::Gui::InputIndicatorSpeedPercent);
   Settings::setValue(Settings::Gui::InputIndicatorIdleGrowthMaxScale);
+  Settings::setValue(Settings::Gui::InputIndicatorCursorDistancePixels);
+  Settings::setValue(Settings::Gui::InputIndicatorBaseScalePercent);
   Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen);
   Settings::setValue(Settings::Gui::InputIndicatorTone);
 }
@@ -79,6 +81,8 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
   auto *opacity = must<QSpinBox>(pages, "sbInputIndicatorOpacity");
   auto *speed = must<QSpinBox>(pages, "sbInputIndicatorSpeed");
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
+  auto *cursorDistance = must<QSpinBox>(pages, "sbInputIndicatorCursorDistance");
+  auto *baseScale = must<QSpinBox>(pages, "sbInputIndicatorBaseScale");
   auto *showOverFullScreen = must<ToggleSwitch>(pages, "cbInputIndicatorShowOverFullScreen");
   auto *tone = must<QComboBox>(pages, "comboInputIndicatorTone");
   auto *note = must<InlineHint>(pages, "hintInputIndicatorSafety");
@@ -116,6 +120,16 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
   QCOMPARE(idleGrowth->decimals(), 1);
   QCOMPARE(idleGrowth->value(), 5.0);
   QCOMPARE(idleGrowth->suffix(), QStringLiteral("x"));
+  QCOMPARE(cursorDistance->minimum(), 0);
+  QCOMPARE(cursorDistance->maximum(), 120);
+  QCOMPARE(cursorDistance->singleStep(), 1);
+  QCOMPARE(cursorDistance->value(), 7);
+  QCOMPARE(cursorDistance->suffix(), QStringLiteral(" px"));
+  QCOMPARE(baseScale->minimum(), 50);
+  QCOMPARE(baseScale->maximum(), 250);
+  QCOMPARE(baseScale->singleStep(), 10);
+  QCOMPARE(baseScale->value(), 100);
+  QCOMPARE(baseScale->suffix(), QStringLiteral("%"));
   QVERIFY(showOverFullScreen->isChecked());
   QCOMPARE(Settings::defaultValue(Settings::Gui::InputIndicatorShowOverFullScreen).toBool(), true);
   QVERIFY(Settings::validKeys().contains(Settings::Gui::InputIndicatorShowOverFullScreen));
@@ -143,7 +157,8 @@ void InputIndicatorSettingsTests::defaultsAreSafeAndVisible()
        {Settings::Gui::InputIndicatorEnabled, Settings::Gui::InputIndicatorPosition,
         Settings::Gui::InputIndicatorCompanion, Settings::Gui::InputIndicatorDwellMs,
         Settings::Gui::InputIndicatorOpacityPercent, Settings::Gui::InputIndicatorSpeedPercent,
-        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorShowOverFullScreen,
+        Settings::Gui::InputIndicatorIdleGrowthMaxScale, Settings::Gui::InputIndicatorCursorDistancePixels,
+        Settings::Gui::InputIndicatorBaseScalePercent, Settings::Gui::InputIndicatorShowOverFullScreen,
         Settings::Gui::InputIndicatorTone}) {
     QCOMPARE(effectOf(key), std::optional<Effect>(Effect::Live));
   }
@@ -160,6 +175,8 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   auto *opacity = must<QSpinBox>(pages, "sbInputIndicatorOpacity");
   auto *speed = must<QSpinBox>(pages, "sbInputIndicatorSpeed");
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
+  auto *cursorDistance = must<QSpinBox>(pages, "sbInputIndicatorCursorDistance");
+  auto *baseScale = must<QSpinBox>(pages, "sbInputIndicatorBaseScale");
   auto *showOverFullScreen = must<ToggleSwitch>(pages, "cbInputIndicatorShowOverFullScreen");
   auto *tone = must<QComboBox>(pages, "comboInputIndicatorTone");
 
@@ -169,6 +186,8 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QVERIFY(!opacity->isEnabled());
   QVERIFY(!speed->isEnabled());
   QVERIFY(!idleGrowth->isEnabled());
+  QVERIFY(!cursorDistance->isEnabled());
+  QVERIFY(!baseScale->isEnabled());
   QVERIFY(!showOverFullScreen->isEnabled());
   QVERIFY(!tone->isEnabled());
 
@@ -179,6 +198,8 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QVERIFY(opacity->isEnabled());
   QVERIFY(speed->isEnabled());
   QVERIFY(idleGrowth->isEnabled());
+  QVERIFY(cursorDistance->isEnabled());
+  QVERIFY(baseScale->isEnabled());
   QVERIFY(showOverFullScreen->isEnabled());
   QVERIFY(tone->isEnabled());
 
@@ -236,6 +257,29 @@ void InputIndicatorSettingsTests::dependencyControlsFollowTheToggle()
   QCOMPARE(Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool(), false);
 }
 
+void InputIndicatorSettingsTests::distanceAndBaseScaleAreLiveAndBounded()
+{
+  SettingsPages pages;
+  auto *enabled = must<ToggleSwitch>(pages, "cbInputIndicator");
+  auto *cursorDistance = must<QSpinBox>(pages, "sbInputIndicatorCursorDistance");
+  auto *baseScale = must<QSpinBox>(pages, "sbInputIndicatorBaseScale");
+  enabled->setChecked(true);
+
+  cursorDistance->setValue(42);
+  baseScale->setValue(150);
+  QCOMPARE(Settings::value(Settings::Gui::InputIndicatorCursorDistancePixels).toInt(), 42);
+  QCOMPARE(Settings::value(Settings::Gui::InputIndicatorBaseScalePercent).toInt(), 150);
+
+  cursorDistance->setValue(-1);
+  QCOMPARE(cursorDistance->value(), 0);
+  cursorDistance->setValue(200);
+  QCOMPARE(cursorDistance->value(), 120);
+  baseScale->setValue(10);
+  QCOMPARE(baseScale->value(), 50);
+  baseScale->setValue(500);
+  QCOMPARE(baseScale->value(), 250);
+}
+
 void InputIndicatorSettingsTests::invalidStoredSpeedUsesSafeBounds()
 {
   Settings::setValue(
@@ -261,6 +305,26 @@ void InputIndicatorSettingsTests::invalidStoredIdleGrowthMaximumUsesDefault()
   SettingsPages pages;
   auto *idleGrowth = must<QDoubleSpinBox>(pages, "sbInputIndicatorIdleGrowthMaxScale");
   QCOMPARE(idleGrowth->value(), 5.0);
+}
+
+void InputIndicatorSettingsTests::invalidStoredDistanceAndBaseScaleUseDefaults()
+{
+  const auto invalid = {
+      std::pair<QString, int>{Settings::Gui::InputIndicatorCursorDistancePixels, 7},
+      std::pair<QString, int>{Settings::Gui::InputIndicatorBaseScalePercent, 100},
+  };
+  for (const auto &key : invalid) {
+    Settings::setValue(key.first, QStringLiteral("not-a-number"));
+  }
+  SettingsPages pages;
+  QCOMPARE(must<QSpinBox>(pages, "sbInputIndicatorCursorDistance")->value(), 7);
+  QCOMPARE(must<QSpinBox>(pages, "sbInputIndicatorBaseScale")->value(), 100);
+
+  Settings::setValue(Settings::Gui::InputIndicatorCursorDistancePixels, 121);
+  Settings::setValue(Settings::Gui::InputIndicatorBaseScalePercent, 251);
+  SettingsPages bounded;
+  QCOMPARE(must<QSpinBox>(bounded, "sbInputIndicatorCursorDistance")->value(), 7);
+  QCOMPARE(must<QSpinBox>(bounded, "sbInputIndicatorBaseScale")->value(), 100);
 }
 
 QTEST_MAIN(InputIndicatorSettingsTests)

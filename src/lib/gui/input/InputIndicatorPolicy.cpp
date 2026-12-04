@@ -86,8 +86,29 @@ InputIndicatorVisibilityDecision InputIndicatorPolicy::decidePersistent(
   if (!input.enabled) {
     return {.reason = InputIndicatorVisibilityReason::Disabled};
   }
+  if (!input.coreConnected) {
+    return {
+        .reason = InputIndicatorVisibilityReason::CoreDisconnected
+    };
+  }
   if (!input.isOnComputer) {
     return {.reason = InputIndicatorVisibilityReason::OffComputer};
+  }
+  if (!input.screenKnown) {
+    return {
+        .reason = InputIndicatorVisibilityReason::ScreenUnknown
+    };
+  }
+  if (input.focusProtected) {
+    return {
+        .reason =
+            InputIndicatorVisibilityReason::FocusSecureOrProtected
+    };
+  }
+  if (input.ownApplication) {
+    return {
+        .reason = InputIndicatorVisibilityReason::OwnApplication
+    };
   }
   if (input.source == InputIndicatorSource::Unknown) {
     return {.reason = InputIndicatorVisibilityReason::SourceUnknown};

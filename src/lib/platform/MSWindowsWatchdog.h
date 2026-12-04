@@ -14,6 +14,7 @@
 #include <Windows.h>
 
 #include <memory>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -48,7 +49,11 @@ public:
   /**
    * @brief Set the command to run and whether to elevate the process.
    */
-  void setProcessConfig(const std::string_view &command, bool elevate);
+  using Environment = std::map<std::string, std::string>;
+
+  void setProcessConfig(
+      const std::string_view &command, bool elevate, const Environment &environment = {}
+  );
 
   /**
    * @brief Stop the main loop and output loop threads.
@@ -145,6 +150,7 @@ private:
   std::optional<double> m_nextStartTime = std::nullopt;
   ProcessState m_processState = ProcessState::Idle;
   std::wstring m_command = {};
+  Environment m_environment;
   SendSas m_sendSasFunc = nullptr;
   std::mutex m_processStateMutex;
 };

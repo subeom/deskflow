@@ -13,11 +13,11 @@ create_test(
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
 )
 
-if(APPLE)
+if(APPLE OR WIN32)
   create_test(
     NAME CoreIpcServerSecurityTests
     DEPENDS app
-    LIBS arch base
+    LIBS arch base ${extra_libs}
     SOURCE CoreIpcServerSecurityTests.cpp
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/deskflow"
   )

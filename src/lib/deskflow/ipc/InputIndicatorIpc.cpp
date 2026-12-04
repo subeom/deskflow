@@ -12,6 +12,8 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <limits>
+#include <utility>
 
 namespace deskflow::input {
 
@@ -137,6 +139,47 @@ bool isValidInputIndicatorCapability(const QString &capability)
     }
   }
   return true;
+}
+
+QString encodeInputIndicatorIdentity(
+    const QString &capability, qint64 guiProcessId
+)
+{
+  if (!isValidInputIndicatorCapability(capability) ||
+      guiProcessId <= 0 ||
+      guiProcessId >
+          static_cast<qint64>(
+              std::numeric_limits<uint32_t>::max()
+          )) {
+    return {};
+  }
+  return QStringLiteral("%1:%2").arg(capability).arg(
+      guiProcessId
+  );
+}
+
+std::optional<std::pair<QString, qint64>>
+decodeInputIndicatorIdentity(const QString &payload)
+{
+  const auto parts =
+      payload.split(QLatin1Char(':'), Qt::KeepEmptyParts);
+  if (parts.size() != 2 ||
+      !isValidInputIndicatorCapability(parts.at(0))) {
+    return std::nullopt;
+  }
+  const auto processId =
+      parseUnsigned(parts.at(1));
+  if (!processId || *processId == 0 ||
+      *processId >
+          static_cast<uint64_t>(
+              std::numeric_limits<uint32_t>::max()
+          )) {
+    return std::nullopt;
+  }
+  return std::make_pair(
+      parts.at(0),
+      static_cast<qint64>(*processId)
+  );
 }
 
 InputIndicatorRawMessage parseInputIndicatorRawMessage(const QByteArray &raw)
