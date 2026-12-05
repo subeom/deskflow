@@ -29,6 +29,13 @@ enum class CloseAction
  */
 CloseAction closeActionFor(bool closeToTray, bool trayAvailable);
 
+//! Whether macOS should use an accessory activation policy (no Dock icon)
+/*!
+The full-screen input indicator keeps the accessory policy even while the main window is visible. Otherwise the opt-in
+Dock setting switches to accessory only while the main window is hidden.
+*/
+bool macOSUsesAccessoryPolicy(bool inputIndicatorNeedsAccessory, bool hideDockWhenClosed, bool mainWindowVisible);
+
 /*!
  * Whether a click on the tray icon shows and hides the window. The menu of the tray is opened by the OS on macOS, and
  * by the extension of the tray on GNOME (it tells a double click only): the program does not take the click there.

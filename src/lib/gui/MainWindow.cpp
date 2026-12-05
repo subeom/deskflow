@@ -119,6 +119,14 @@ bool inputIndicatorUsesAccessoryPolicy()
       Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool()
   );
 }
+
+bool applicationUsesAccessoryPolicy(bool mainWindowVisible)
+{
+  return deskflow::gui::tray::macOSUsesAccessoryPolicy(
+      inputIndicatorUsesAccessoryPolicy(), Settings::value(Settings::Gui::HideDockWhenClosed).toBool(),
+      mainWindowVisible
+  );
+}
 #endif
 
 MainWindow::MainWindow(std::shared_ptr<deskflow::gui::startup::StartupRegistration> startupRegistration)
@@ -248,8 +256,8 @@ MainWindow::MainWindow(std::shared_ptr<deskflow::gui::startup::StartupRegistrati
 
 #ifdef Q_OS_MACOS
   setMacOSActivationPolicy(
-      inputIndicatorUsesAccessoryPolicy(),
-      QStringLiteral("input-indicator-startup")
+      applicationUsesAccessoryPolicy(!Settings::value(Settings::Gui::Autohide).toBool()),
+      QStringLiteral("application-startup")
   );
   m_inputIndicatorController = new deskflow::gui::input::MacInputIndicatorController(this);
   connect(
@@ -543,16 +551,15 @@ void MainWindow::toggleLogVisible(bool visible)
 void MainWindow::settingsChanged(const QString &key)
 {
 #ifdef Q_OS_MACOS
-  if (key == Settings::Gui::InputIndicatorEnabled ||
-      key == Settings::Gui::InputIndicatorShowOverFullScreen) {
-    const bool accessory = inputIndicatorUsesAccessoryPolicy();
-    setMacOSActivationPolicy(
-        accessory, QStringLiteral("input-indicator-settings")
-    );
+  if (key == Settings::Gui::InputIndicatorEnabled || key == Settings::Gui::InputIndicatorShowOverFullScreen ||
+      key == Settings::Gui::HideDockWhenClosed) {
+    const bool accessory = applicationUsesAccessoryPolicy(isVisible());
+    const auto reason = key == Settings::Gui::HideDockWhenClosed ? QStringLiteral("dock-visibility-settings")
+                                                                 : QStringLiteral("input-indicator-settings");
+    setMacOSActivationPolicy(accessory, reason);
     if (accessory) {
       QTimer::singleShot(0, this, [this] {
-        if (inputIndicatorUsesAccessoryPolicy() &&
-            m_inputIndicatorController) {
+        if (inputIndicatorUsesAccessoryPolicy() && m_inputIndicatorController) {
           m_inputIndicatorController->applicationBecameAccessory();
         }
       });
@@ -2078,7 +2085,7 @@ void MainWindow::hide()
 {
   QMainWindow::hide();
 #ifdef Q_OS_MACOS
-  const bool accessory = inputIndicatorUsesAccessoryPolicy();
+  const bool accessory = applicationUsesAccessoryPolicy(false);
   macOSNativeHide(accessory);
   if (accessory && m_inputIndicatorController) {
     m_inputIndicatorController->applicationBecameAccessory();
@@ -2241,7 +2248,7 @@ void MainWindow::showAndActivate()
 {
   const auto wasVisible = isVisible();
 #ifdef Q_OS_MACOS
-  const bool accessory = inputIndicatorUsesAccessoryPolicy();
+  const bool accessory = applicationUsesAccessoryPolicy(true);
   forceAppActive(accessory);
 #endif
   showNormal();

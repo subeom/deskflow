@@ -40,6 +40,14 @@ struct MainWindowTestAccess
   {
     window.hide();
   }
+  static bool closeAsTheOsDoes(MainWindow &window)
+  {
+    return window.maybeHideToTray();
+  }
+  static void setTrayAvailable(MainWindow &window, bool available)
+  {
+    window.m_trayAvailable = [available] { return available; };
+  }
 };
 
 namespace {
@@ -13207,6 +13215,121 @@ void InputIndicatorGeometryTests::applicationPolicyHideUsesOverlayUnhideBranch()
       application.activationPolicy,
       NSApplicationActivationPolicyRegular
   );
+}
+
+void InputIndicatorGeometryTests::applicationPolicyHidesTheDockOnlyWhileTheMainWindowIsClosed()
+{
+  QVERIFY(isolateMainWindowPolicyTestState());
+  const auto indicatorEnabled = Settings::value(Settings::Gui::InputIndicatorEnabled);
+  const auto showOverFullScreen = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto hideDockWhenClosed = Settings::value(Settings::Gui::HideDockWhenClosed);
+  const auto autoHide = Settings::value(Settings::Gui::Autohide);
+  const auto closeToTray = Settings::value(Settings::Gui::CloseToTray);
+  const auto closeReminder = Settings::value(Settings::Gui::CloseReminder);
+  const auto tlsEnabled = Settings::value(Settings::Security::TlsEnabled);
+  const auto restoreSettings = qScopeGuard([&] {
+    Settings::setValue(Settings::Gui::InputIndicatorEnabled, indicatorEnabled);
+    Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, showOverFullScreen);
+    Settings::setValue(Settings::Gui::HideDockWhenClosed, hideDockWhenClosed);
+    Settings::setValue(Settings::Gui::Autohide, autoHide);
+    Settings::setValue(Settings::Gui::CloseToTray, closeToTray);
+    Settings::setValue(Settings::Gui::CloseReminder, closeReminder);
+    Settings::setValue(Settings::Security::TlsEnabled, tlsEnabled);
+  });
+  Settings::setValue(Settings::Gui::InputIndicatorEnabled, false);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, false);
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, true);
+  Settings::setValue(Settings::Gui::Autohide, false);
+  Settings::setValue(Settings::Gui::CloseToTray, true);
+  Settings::setValue(Settings::Gui::CloseReminder, false);
+  Settings::setValue(Settings::Security::TlsEnabled, false);
+
+  NSApplication *const application = [NSApplication sharedApplication];
+  const auto originalActivationPolicy = application.activationPolicy;
+  const bool originallyHidden = static_cast<bool>(application.hidden);
+  const bool originallyActive = static_cast<bool>(application.active);
+  const auto restoreApplication = qScopeGuard([&] {
+    [application setActivationPolicy:originalActivationPolicy];
+    if (originallyHidden) {
+      [application hide:nil];
+    } else {
+      [application unhideWithoutActivation];
+    }
+    if (originallyActive)
+      [application activateIgnoringOtherApps:YES];
+    else
+      [application deactivate];
+  });
+  QVERIFY([application setActivationPolicy:NSApplicationActivationPolicyRegular]);
+
+  MainWindow window;
+  MainWindowTestAccess::setTrayAvailable(window, true);
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
+
+  MainWindowTestAccess::showAndActivate(window);
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
+  QVERIFY(window.isVisible());
+
+  {
+    NativeApplicationHideSpy hideSpy;
+    QVERIFY(MainWindowTestAccess::closeAsTheOsDoes(window));
+    QCOMPARE(sNativeHideCalls, 0);
+    QCOMPARE(sNativeUnhideWithoutActivationCalls, 1);
+    QCOMPARE(sNativeDeactivateCalls, 1);
+  }
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyAccessory);
+  QVERIFY(!window.isVisible());
+
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, false);
+  QCoreApplication::processEvents();
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, true);
+  QCoreApplication::processEvents();
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyAccessory);
+
+  MainWindowTestAccess::showAndActivate(window);
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
+  QVERIFY(window.isVisible());
+
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, false);
+  QCoreApplication::processEvents();
+  QVERIFY(MainWindowTestAccess::closeAsTheOsDoes(window));
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
+  QVERIFY(!window.isVisible());
+}
+
+void InputIndicatorGeometryTests::applicationPolicyHidesTheDockAtAutoHiddenStartup()
+{
+  QVERIFY(isolateMainWindowPolicyTestState());
+  const auto indicatorEnabled = Settings::value(Settings::Gui::InputIndicatorEnabled);
+  const auto showOverFullScreen = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen);
+  const auto hideDockWhenClosed = Settings::value(Settings::Gui::HideDockWhenClosed);
+  const auto autoHide = Settings::value(Settings::Gui::Autohide);
+  const auto tlsEnabled = Settings::value(Settings::Security::TlsEnabled);
+  const auto restoreSettings = qScopeGuard([&] {
+    Settings::setValue(Settings::Gui::InputIndicatorEnabled, indicatorEnabled);
+    Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, showOverFullScreen);
+    Settings::setValue(Settings::Gui::HideDockWhenClosed, hideDockWhenClosed);
+    Settings::setValue(Settings::Gui::Autohide, autoHide);
+    Settings::setValue(Settings::Security::TlsEnabled, tlsEnabled);
+  });
+  Settings::setValue(Settings::Gui::InputIndicatorEnabled, false);
+  Settings::setValue(Settings::Gui::InputIndicatorShowOverFullScreen, false);
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, true);
+  Settings::setValue(Settings::Gui::Autohide, true);
+  Settings::setValue(Settings::Security::TlsEnabled, false);
+
+  NSApplication *const application = [NSApplication sharedApplication];
+  const auto originalActivationPolicy = application.activationPolicy;
+  const auto restoreApplication =
+      qScopeGuard([&] { [application setActivationPolicy:originalActivationPolicy]; });
+  QVERIFY([application setActivationPolicy:NSApplicationActivationPolicyRegular]);
+
+  MainWindow window;
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyAccessory);
+
+  MainWindowTestAccess::showAndActivate(window);
+  QCOMPARE(application.activationPolicy, NSApplicationActivationPolicyRegular);
 }
 
 void InputIndicatorGeometryTests::catPanelIdleGrowthResizesAndClearsSameBacking()

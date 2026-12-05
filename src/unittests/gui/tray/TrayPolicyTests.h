@@ -13,6 +13,8 @@ class TrayPolicyTests : public QObject
 private Q_SLOTS:
   void closeAction_hidesToTheTrayOnlyWhereThereIsOne_data();
   void closeAction_hidesToTheTrayOnlyWhereThereIsOne();
+  void macOSAccessory_hidesTheDockOnlyWhileTheWindowIsHidden_data();
+  void macOSAccessory_hidesTheDockOnlyWhileTheWindowIsHidden();
   void click_togglesTheWindowExceptOnMacAndGnome_data();
   void click_togglesTheWindowExceptOnMacAndGnome();
   void trayClick_canCrashOnMacOS27WithQtBefore6113_data();

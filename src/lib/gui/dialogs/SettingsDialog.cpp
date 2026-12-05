@@ -130,6 +130,7 @@ void SettingsDialog::initConnections() const
   connect(ui->cbPreventSleep, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbResponsiveClipboard, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->rbCloseToTray, &QRadioButton::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
+  connect(ui->cbHideDockWhenClosed, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbElevateDaemon, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbAutoUpdate, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
   connect(ui->cbGuiDebug, &QCheckBox::toggled, this, &SettingsDialog::setButtonBoxEnabledButtons);
@@ -236,6 +237,7 @@ void SettingsDialog::accept()
   Settings::setValue(Settings::Security::KeySize, ui->comboTlsKeyLength->currentText().toInt());
   Settings::setValue(Settings::Security::TlsEnabled, ui->groupSecurity->isChecked());
   Settings::setValue(Settings::Gui::CloseToTray, ui->rbCloseToTray->isChecked());
+  Settings::setValue(Settings::Gui::HideDockWhenClosed, ui->cbHideDockWhenClosed->isChecked());
   Settings::setValue(Settings::Gui::SymbolicTrayIcon, ui->rbIconMono->isChecked());
   Settings::setValue(Settings::Security::CheckPeers, ui->cbRequireClientCert->isChecked());
   Settings::setValue(Settings::Core::Language, I18N::nativeTo639Name(ui->comboLanguage->currentText()));
@@ -293,6 +295,8 @@ void SettingsDialog::loadFromConfig()
   const auto closeToTray = Settings::value(Settings::Gui::CloseToTray).toBool();
   ui->rbCloseToTray->setChecked(closeToTray);
   ui->rbExitOnClose->setChecked(!closeToTray);
+  ui->cbHideDockWhenClosed->setChecked(Settings::value(Settings::Gui::HideDockWhenClosed).toBool());
+  ui->cbHideDockWhenClosed->setVisible(deskflow::platform::isMac());
 
   ui->lblDebugWarning->setVisible(
       Settings::value(Settings::Log::Level).toInt() > static_cast<int>(LogLevel::Level::Info)
@@ -391,6 +395,7 @@ void SettingsDialog::updateControls()
   ui->comboTlsKeyLength->setEnabled(writable);
   ui->rbCloseToTray->setEnabled(writable);
   ui->rbExitOnClose->setEnabled(writable);
+  ui->cbHideDockWhenClosed->setEnabled(writable);
   ui->cbRunEnterCommand->setEnabled(writable);
   ui->cbRunExitCommand->setEnabled(writable);
   ui->lineCommandEnter->setEnabled(writable && ui->cbRunEnterCommand->isChecked());
@@ -436,6 +441,7 @@ bool SettingsDialog::isModified() const
       (ui->cbPreventSleep->isChecked() != Settings::value(Settings::Core::PreventSleep).toBool()) ||
       (ui->cbResponsiveClipboard->isChecked() != Settings::value(Settings::Core::ResponsiveClipboard).toBool()) ||
       (ui->rbCloseToTray->isChecked() != Settings::value(Settings::Gui::CloseToTray).toBool()) ||
+      (ui->cbHideDockWhenClosed->isChecked() != Settings::value(Settings::Gui::HideDockWhenClosed).toBool()) ||
       (ui->cbElevateDaemon->isChecked() != Settings::value(Settings::Daemon::Elevate).toBool()) ||
       (ui->cbAutoUpdate->isChecked() != Settings::value(Settings::Gui::AutoUpdateCheck).toBool()) ||
       (ui->cbGuiDebug->isChecked() != Settings::value(Settings::Log::GuiDebug).toBool()) ||
@@ -473,6 +479,8 @@ bool SettingsDialog::isDefault() const
       (ui->cbResponsiveClipboard->isChecked() ==
        Settings::defaultValue(Settings::Core::ResponsiveClipboard).toBool()) &&
       (ui->rbCloseToTray->isChecked() == Settings::defaultValue(Settings::Gui::CloseToTray).toBool()) &&
+      (ui->cbHideDockWhenClosed->isChecked() ==
+       Settings::defaultValue(Settings::Gui::HideDockWhenClosed).toBool()) &&
       (ui->cbElevateDaemon->isChecked() == Settings::defaultValue(Settings::Daemon::Elevate).toBool()) &&
       (ui->cbAutoUpdate->isChecked() == Settings::defaultValue(Settings::Gui::AutoUpdateCheck).toBool()) &&
       (ui->cbGuiDebug->isChecked() == Settings::defaultValue(Settings::Log::GuiDebug).toBool()) &&
@@ -518,6 +526,7 @@ void SettingsDialog::resetToDefault()
   const auto closeToTray = Settings::defaultValue(Settings::Gui::CloseToTray).toBool();
   ui->rbCloseToTray->setChecked(closeToTray);
   ui->rbExitOnClose->setChecked(!closeToTray);
+  ui->cbHideDockWhenClosed->setChecked(Settings::defaultValue(Settings::Gui::HideDockWhenClosed).toBool());
 
   const auto processMode = Settings::defaultValue(Settings::Core::ProcessMode).value<Settings::ProcessMode>();
   ui->groupService->setChecked(processMode == Settings::ProcessMode::Service);

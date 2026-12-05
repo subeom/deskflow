@@ -15,6 +15,11 @@ CloseAction closeActionFor(bool closeToTray, bool trayAvailable)
   return trayAvailable ? CloseAction::HideToTray : CloseAction::Minimize;
 }
 
+bool macOSUsesAccessoryPolicy(bool inputIndicatorNeedsAccessory, bool hideDockWhenClosed, bool mainWindowVisible)
+{
+  return inputIndicatorNeedsAccessory || (hideDockWhenClosed && !mainWindowVisible);
+}
+
 bool clickTogglesWindow(bool isMac, const QString &currentDesktop)
 {
   if (isMac)

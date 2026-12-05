@@ -109,6 +109,7 @@ public:
     inline static const auto Appearance = QStringLiteral("gui/appearance");
     inline static const auto CloseReminder = QStringLiteral("gui/closeReminder");
     inline static const auto CloseToTray = QStringLiteral("gui/closeToTray");
+    inline static const auto HideDockWhenClosed = QStringLiteral("gui/hideDockWhenClosed");
     inline static const auto LogExpanded = QStringLiteral("gui/logExpanded");
     // the new main window (Appearance: deskflow): the sidebar is an icon rail (true) or has its labels (false, default)
     inline static const auto SidebarCollapsed = QStringLiteral("gui/sidebarCollapsed");
@@ -416,6 +417,7 @@ private:
     , Gui::Appearance
     , Gui::CloseReminder
     , Gui::CloseToTray
+    , Gui::HideDockWhenClosed
     , Gui::LogExpanded
     , Gui::SidebarCollapsed
     , Gui::ShellLogExpanded
@@ -472,6 +474,7 @@ private:
   inline static const QStringList m_defaultFalseValues = {
       Gui::Autohide
     , Gui::AutoStartCore
+    , Gui::HideDockWhenClosed
     , Gui::SidebarCollapsed
     , Gui::ShellLogExpanded
     , Gui::ShownFirstConnectedMessage

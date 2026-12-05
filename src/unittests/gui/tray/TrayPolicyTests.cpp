@@ -32,6 +32,35 @@ void TrayPolicyTests::closeAction_hidesToTheTrayOnlyWhereThereIsOne()
   QCOMPARE(closeActionFor(closeToTray, trayAvailable), action);
 }
 
+void TrayPolicyTests::macOSAccessory_hidesTheDockOnlyWhileTheWindowIsHidden_data()
+{
+  QTest::addColumn<bool>("indicatorNeedsAccessory");
+  QTest::addColumn<bool>("hideDockWhenClosed");
+  QTest::addColumn<bool>("windowVisible");
+  QTest::addColumn<bool>("accessory");
+
+  QTest::newRow("default visible") << false << false << true << false;
+  QTest::newRow("default hidden") << false << false << false << false;
+  QTest::newRow("option on, visible") << false << true << true << false;
+  QTest::newRow("option on, hidden") << false << true << false << true;
+  QTest::newRow("indicator wins while visible") << true << false << true << true;
+  QTest::newRow("indicator wins while hidden") << true << false << false << true;
+  QTest::newRow("both policies, visible") << true << true << true << true;
+  QTest::newRow("both policies, hidden") << true << true << false << true;
+}
+
+void TrayPolicyTests::macOSAccessory_hidesTheDockOnlyWhileTheWindowIsHidden()
+{
+  QFETCH(bool, indicatorNeedsAccessory);
+  QFETCH(bool, hideDockWhenClosed);
+  QFETCH(bool, windowVisible);
+  QFETCH(bool, accessory);
+
+  QCOMPARE(
+      macOSUsesAccessoryPolicy(indicatorNeedsAccessory, hideDockWhenClosed, windowVisible), accessory
+  );
+}
+
 void TrayPolicyTests::click_togglesTheWindowExceptOnMacAndGnome_data()
 {
   QTest::addColumn<bool>("mac");

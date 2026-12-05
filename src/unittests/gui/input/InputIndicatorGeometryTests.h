@@ -114,6 +114,8 @@ private Q_SLOTS:
   void companionPanelShowOverFullScreenControlsCollectionBehavior();
   void applicationPolicyStaysAccessoryWhileMainWindowShows();
   void applicationPolicyHideUsesOverlayUnhideBranch();
+  void applicationPolicyHidesTheDockOnlyWhileTheMainWindowIsClosed();
+  void applicationPolicyHidesTheDockAtAutoHiddenStartup();
   void catPanelIdleGrowthResizesAndClearsSameBacking();
   void catPanelIdleGrowthResetKeepsAnchorEveryFrame();
   void catPanelIdleGrowthLiveMaximumRescalesWithoutTeleport();

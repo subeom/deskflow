@@ -2649,6 +2649,10 @@ Enabling this setting will disable the server config GUI.</source>
         <translation>백그라운드로 보내기</translation>
     </message>
     <message>
+        <source>Hide the Dock icon when the main window is hidden</source>
+        <translation>메인 창이 숨겨지면 Dock 아이콘 숨김</translation>
+    </message>
+    <message>
         <source>When the application starts</source>
         <translation>프로그램을 시작할 때</translation>
     </message>

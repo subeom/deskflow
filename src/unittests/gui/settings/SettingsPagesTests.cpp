@@ -185,6 +185,7 @@ QList<DialogKey> dialogKeys()
       {S::Security::KeySize, Effect::RestartSharing},
       {S::Security::TlsEnabled, Effect::RestartSharing},
       {S::Gui::CloseToTray, Effect::Live},
+      {S::Gui::HideDockWhenClosed, Effect::Live},
       {S::Gui::SymbolicTrayIcon, Effect::Live},
       {S::Security::CheckPeers, Effect::RestartSharing},
       {S::Core::Language, Effect::Live},
@@ -666,8 +667,8 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
   const auto folder = m_dir.path();
   struct Target
   {
-    bool autoHide, autoUpdate, preventSleep, responsiveClipboard, closeToTray, mono, requireClient, tls, guiDebug,
-        showVersion, logToFile, enterOn, exitOn;
+    bool autoHide, autoUpdate, preventSleep, responsiveClipboard, closeToTray, hideDockWhenClosed, mono, requireClient,
+        tls, guiDebug, showVersion, logToFile, enterOn, exitOn;
   };
   using S = Settings;
   // every one of them the other way from what it is by default
@@ -677,6 +678,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
       !S::defaultValue(S::Core::PreventSleep).toBool(),
       !S::defaultValue(S::Core::ResponsiveClipboard).toBool(),
       !S::defaultValue(S::Gui::CloseToTray).toBool(),
+      !S::defaultValue(S::Gui::HideDockWhenClosed).toBool(),
       !S::defaultValue(S::Gui::SymbolicTrayIcon).toBool(),
       !S::defaultValue(S::Security::CheckPeers).toBool(),
       !S::defaultValue(S::Security::TlsEnabled).toBool(),
@@ -707,6 +709,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
     type(must<QLineEdit>(pages, "lineTlsCertPath"), certificate);
     choose(must<QComboBox>(pages, "comboTlsKeyLength"), 4096);
     choose(must<QComboBox>(pages, "comboCloseToTray"), t.closeToTray);
+    setSwitch(must<ToggleSwitch>(pages, "cbHideDockWhenClosed"), t.hideDockWhenClosed);
     choose(must<QComboBox>(pages, "comboTrayIcon"), t.mono);
     setSwitch(must<ToggleSwitch>(pages, "cbRequireClientCert"), t.requireClient);
     setSwitch(must<ToggleSwitch>(pages, "cbGuiDebug"), t.guiDebug);
@@ -743,6 +746,7 @@ void SettingsPagesTests::pages_writeWhatTheDialogWritesForTheSameChanges()
     auto *keyLength = dialog.findChild<QComboBox *>(QStringLiteral("comboTlsKeyLength"));
     keyLength->setCurrentIndex(keyLength->findText(QStringLiteral("4096")));
     radio(t.closeToTray ? "rbCloseToTray" : "rbExitOnClose")->setChecked(true);
+    check("cbHideDockWhenClosed")->setChecked(t.hideDockWhenClosed);
     radio(t.mono ? "rbIconMono" : "rbIconColorful")->setChecked(true);
     check("cbRequireClientCert")->setChecked(t.requireClient);
     check("cbGuiDebug")->setChecked(t.guiDebug);

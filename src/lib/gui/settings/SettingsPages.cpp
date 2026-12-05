@@ -137,13 +137,16 @@ struct Choice
 };
 
 ToggleSwitch *addSwitch(
-    SettingsPage *page, SettingsBinder *binder, SettingCard *card, const QString &key, Text title, Text description = {}
+    SettingsPage *page, SettingsBinder *binder, SettingCard *card, const QString &key, Text title, Text description = {},
+    SettingRow **rowOut = nullptr
 )
 {
   auto *row = page->addRow(card, std::move(title), std::move(description));
   auto *toggle = new ToggleSwitch;
   row->addControl(toggle);
   binder->bindSwitch(key, toggle);
+  if (rowOut)
+    *rowOut = row;
   return toggle;
 }
 
@@ -384,6 +387,13 @@ SettingsPage *SettingsPages::buildGeneral()
       page, m_binder, window, Settings::Gui::CloseToTray, sd("When the main window is closed"), {},
       {{sd("Exit"), false}, {sd("Send to background"), true}}
   )->setObjectName(QStringLiteral("comboCloseToTray"));
+  SettingRow *hideDockRow = nullptr;
+  auto *hideDockWhenClosed = addSwitch(
+      page, m_binder, window, Settings::Gui::HideDockWhenClosed,
+      sd("Hide the Dock icon when the main window is hidden"), {}, &hideDockRow
+  );
+  hideDockWhenClosed->setObjectName(QStringLiteral("cbHideDockWhenClosed"));
+  hideDockRow->setVisible(deskflow::platform::isMac());
   addSwitch(page, m_binder, window, Settings::Gui::ShowVersionInTitle, sd("Include version in the window title"))
       ->setObjectName(QStringLiteral("cbShowVersion"));
   addChoice(

@@ -250,6 +250,13 @@
          </item>
         </layout>
        </item>
+        <item>
+         <widget class="QCheckBox" name="cbHideDockWhenClosed">
+          <property name="text">
+           <string>Hide the Dock icon when the main window is hidden</string>
+          </property>
+         </widget>
+        </item>
        <item>
         <widget class="QCheckBox" name="cbShowVersion">
          <property name="text">

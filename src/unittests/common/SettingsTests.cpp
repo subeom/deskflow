@@ -389,6 +389,7 @@ void SettingsTests::keys_aChoiceOfTheNewLookIsKeptWhenTheProgramIsStartedAgain_d
   QTest::newRow("the log is shown") << S::ShellLogExpanded << QVariant(true);
   QTest::newRow("the tray icon is symbolic") << S::SymbolicTrayIcon << QVariant(false);
   QTest::newRow("the window is closed to the tray") << S::CloseToTray << QVariant(false);
+  QTest::newRow("the dock icon is hidden while closed") << S::HideDockWhenClosed << QVariant(true);
   QTest::newRow("the window of the new look") << S::ShellWindowGeometry << QVariant(QRect(208, 175, 1000, 620));
   QTest::newRow("the window of the system look") << S::WindowGeometry << QVariant(QRect(10, 20, 640, 480));
   QTest::newRow("clipboard of text only") << Settings::Server::ClipboardTextOnly << QVariant(true);

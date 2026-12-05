@@ -26,6 +26,7 @@ const QHash<QString, Effect> &table()
     live(S::Core::Language);
     live(S::Gui::Autohide);
     live(S::Gui::CloseToTray);
+    live(S::Gui::HideDockWhenClosed);
     live(S::Gui::SymbolicTrayIcon);
     live(S::Gui::ShowVersionInTitle);
     live(S::Gui::AutoUpdateCheck);

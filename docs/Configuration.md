@@ -126,6 +126,7 @@ This section contains options used by the GUI it will begin with `[gui]`
 | inputIndicatorTone             | `automatic`, `light` or `dark` | Color treatment of the macOS input source badge [default: automatic] |
 | closeReminder                  | `true` or `false` | Used to track if we have shown the reminder that when you close the app it remain running in the background  [default: true]|
 | closeToTray                    | `true` or `false` | When `true` the gui will run in the systemTray when its closed [default: true] |
+| hideDockWhenClosed             | `true` or `false` | macOS only: remove Deskflow from the Dock while the main window is hidden, while keeping it in the menu bar. The Dock icon returns when the window opens [default: false] |
 | logExpanded                    | `true` or `false` | Should the log section of the GUI be opened [default: false] |
 | nativeWindowFrame              | `true` or `false` | When `true` the window of the look `deskflow` has the title bar and the buttons of the OS instead of its own. Used when the app starts [default: false, but `true` on Linux] |
 | symbolicTrayIcon               | `true` or `false` | When true use the monocolor (symbolic) icon false uses a colorful icon for the tray [default: true] |
