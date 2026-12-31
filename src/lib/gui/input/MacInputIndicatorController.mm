@@ -69,6 +69,26 @@ double inputIndicatorIdleGrowthMaxScale(const QVariant &value)
   return inputIndicatorIdleGrowthMaximumScale(valid ? parsed : std::numeric_limits<double>::quiet_NaN());
 }
 
+int inputIndicatorCursorDistancePixels(const QVariant &value)
+{
+  bool valid = false;
+  const int parsed = value.toInt(&valid);
+  return valid && parsed >= kInputIndicatorCursorDistanceMinimumPixels &&
+                 parsed <= kInputIndicatorCursorDistanceMaximumPixels
+             ? parsed
+             : kInputIndicatorCursorDistanceDefaultPixels;
+}
+
+int inputIndicatorBaseScalePercent(const QVariant &value)
+{
+  bool valid = false;
+  const int parsed = value.toInt(&valid);
+  return valid && parsed >= kInputIndicatorBaseScaleMinimumPercent &&
+                 parsed <= kInputIndicatorBaseScaleMaximumPercent
+             ? parsed
+             : kInputIndicatorBaseScaleDefaultPercent;
+}
+
 } // namespace
 
 MacInputIndicatorController::MacInputIndicatorController(QObject *parent)
@@ -246,7 +266,9 @@ void MacInputIndicatorController::settingsChanged(const QString &key)
   if (key == Settings::Gui::InputIndicatorEnabled ||
       key == Settings::Gui::InputIndicatorCompanion ||
       key == Settings::Gui::InputIndicatorOpacityPercent ||
-      key == Settings::Gui::InputIndicatorTone) {
+      key == Settings::Gui::InputIndicatorTone ||
+      key == Settings::Gui::InputIndicatorCursorDistancePixels ||
+      key == Settings::Gui::InputIndicatorBaseScalePercent) {
     m_panelConfigured = false;
     hide();
     applySettings();
@@ -279,6 +301,10 @@ void MacInputIndicatorController::applySettings()
   );
   m_idleGrowthMaxScale =
       inputIndicatorIdleGrowthMaxScale(Settings::value(Settings::Gui::InputIndicatorIdleGrowthMaxScale));
+  m_cursorDistancePixels =
+      inputIndicatorCursorDistancePixels(Settings::value(Settings::Gui::InputIndicatorCursorDistancePixels));
+  m_baseScalePercent =
+      inputIndicatorBaseScalePercent(Settings::value(Settings::Gui::InputIndicatorBaseScalePercent));
   m_showOverFullScreen = Settings::value(Settings::Gui::InputIndicatorShowOverFullScreen).toBool();
   setEffectiveEnabled(m_wantedEnabled);
   if (m_effectiveEnabled) {
@@ -391,6 +417,8 @@ void MacInputIndicatorController::refreshVisibility(bool reconfigure)
         .opacityPercent = m_opacityPercent,
         .followSpeedPercent = m_followSpeedPercent,
         .idleGrowthMaxScale = m_idleGrowthMaxScale,
+        .cursorDistancePixels = m_cursorDistancePixels,
+        .baseScalePercent = m_baseScalePercent,
         .showOverFullScreen = m_showOverFullScreen,
         .tone = m_tone,
     });

@@ -18,14 +18,61 @@
 
 #include <UserEnv.h>
 
+#include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace deskflow::platform {
 
-MSWindowsProcess::MSWindowsProcess(const std::wstring &command, HANDLE stdOutput, HANDLE stdError)
+namespace {
+
+std::vector<wchar_t> buildEnvironment(
+    const wchar_t *base, const MSWindowsProcess::Environment &overrides
+)
+{
+  std::vector<std::wstring> entries;
+  for (const auto *entry = base; entry && *entry; entry += std::wcslen(entry) + 1) {
+    const std::wstring value(entry);
+    const auto separator = value.find(L'=');
+    if (separator == 0) {
+      entries.push_back(value);
+      continue;
+    }
+    const auto name =
+        separator == std::wstring::npos ? value : value.substr(0, separator);
+    const auto replaced =
+        std::any_of(overrides.begin(), overrides.end(), [&name](const auto &item) {
+          return _wcsicmp(item.first.c_str(), name.c_str()) == 0;
+        });
+    if (!replaced) {
+      entries.push_back(value);
+    }
+  }
+  for (const auto &[name, value] : overrides) {
+    if (!name.empty()) {
+      entries.push_back(name + L"=" + value);
+    }
+  }
+
+  std::vector<wchar_t> environment;
+  for (const auto &entry : entries) {
+    environment.insert(environment.end(), entry.begin(), entry.end());
+    environment.push_back(L'\0');
+  }
+  environment.push_back(L'\0');
+  return environment;
+}
+
+} // namespace
+
+MSWindowsProcess::MSWindowsProcess(
+    const std::wstring &command, HANDLE stdOutput, HANDLE stdError, Environment environment
+)
     : m_command(command),
       m_stdOutput(stdOutput),
-      m_stdError(stdError)
+      m_stdError(stdError),
+      m_environment(std::move(environment))
 {
 }
 
@@ -50,8 +97,21 @@ BOOL MSWindowsProcess::startInForeground()
   si.dwFlags |= STARTF_USESHOWWINDOW;
   si.wShowWindow = SW_MINIMIZE;
 
-  m_createProcessResult =
-      CreateProcess(nullptr, LPWSTR(m_command.c_str()), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &m_info);
+  std::vector<wchar_t> customEnvironment;
+  LPVOID environment = nullptr;
+  DWORD creationFlags = 0;
+  auto *baseEnvironment = GetEnvironmentStringsW();
+  if (!m_environment.empty() && baseEnvironment) {
+    customEnvironment = buildEnvironment(baseEnvironment, m_environment);
+    environment = customEnvironment.data();
+    creationFlags |= CREATE_UNICODE_ENVIRONMENT;
+  }
+  if (baseEnvironment) {
+    FreeEnvironmentStringsW(baseEnvironment);
+  }
+  m_createProcessResult = CreateProcess(
+      nullptr, LPWSTR(m_command.c_str()), nullptr, nullptr, TRUE, creationFlags, environment, nullptr, &si, &m_info
+  );
   return m_createProcessResult;
 }
 
@@ -66,11 +126,17 @@ BOOL MSWindowsProcess::startAsUser(HANDLE userToken, LPSECURITY_ATTRIBUTES sa)
     throw std::runtime_error(windowsErrorToString(GetLastError()));
   }
 
+  std::vector<wchar_t> customEnvironment;
+  if (!m_environment.empty()) {
+    customEnvironment = buildEnvironment(
+        static_cast<const wchar_t *>(environment), m_environment
+    );
+  }
   ZeroMemory(&m_info, sizeof(PROCESS_INFORMATION));
   const DWORD creationFlags = NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT;
   m_createProcessResult = CreateProcessAsUser(
-      userToken, nullptr, LPWSTR(m_command.c_str()), sa, nullptr, TRUE, creationFlags, environment, nullptr, &si,
-      &m_info
+      userToken, nullptr, LPWSTR(m_command.c_str()), sa, nullptr, TRUE, creationFlags,
+      customEnvironment.empty() ? environment : customEnvironment.data(), nullptr, &si, &m_info
   );
 
   DestroyEnvironmentBlock(environment);

@@ -21,7 +21,12 @@ using namespace deskflow::input;
 void CoreIpcServerSecurityTests::initTestCase()
 {
   m_capability = QString(64, QLatin1Char('a'));
-  m_socketName = QStringLiteral("/tmp/deskflow-core-security-%1").arg(QCoreApplication::applicationPid());
+  m_socketName =
+#ifdef Q_OS_WIN
+      QStringLiteral("deskflow-core-security-%1").arg(QCoreApplication::applicationPid());
+#else
+      QStringLiteral("/tmp/deskflow-core-security-%1").arg(QCoreApplication::applicationPid());
+#endif
   qputenv(kInputIndicatorCapabilityEnvironment, m_capability.toLatin1());
   qputenv(
       kInputIndicatorGuiPidEnvironment,
@@ -31,7 +36,11 @@ void CoreIpcServerSecurityTests::initTestCase()
       new deskflow::core::ipc::CoreIpcServer(this, std::chrono::milliseconds{200}, m_socketName);
   m_server->listen();
   QVERIFY(!m_server->fullServerName().isEmpty());
+#ifdef Q_OS_WIN
+  QVERIFY(m_server->fullServerName().endsWith(m_socketName));
+#else
   QCOMPARE(m_server->fullServerName(), m_socketName);
+#endif
   QVERIFY(m_socketName != QStringLiteral("deskflow-core"));
   QVERIFY(m_socketName != QStringLiteral("deskflow-gui"));
 }
@@ -46,6 +55,7 @@ void CoreIpcServerSecurityTests::cleanupTestCase()
 void CoreIpcServerSecurityTests::cleanup()
 {
   setInputIndicatorSubscribed(false);
+  setInputIndicatorLocal(false);
   QTest::qWait(10);
 }
 
@@ -83,6 +93,24 @@ CoreIpcServerSecurityTests::send(std::unique_ptr<QLocalSocket> &client, const QB
   return client->readAll();
 }
 
+void CoreIpcServerSecurityTests::crlfHelloRegistersClient()
+{
+  auto client = connectClient(false);
+  const auto response = send(
+      client,
+      QStringLiteral("hello=%1+%2\r\n").arg(kVersion, kVersionGitSha).toLatin1()
+  );
+
+  QVERIFY(response.startsWith("hello="));
+  send(
+      client,
+      QByteArray("inputIndicatorSubscription=") +
+          encodeInputIndicatorSubscription(true, m_capability).toLatin1() +
+          QByteArray("\n")
+  );
+  QVERIFY(isInputIndicatorSubscribed());
+}
+
 void CoreIpcServerSecurityTests::rejectsMissingRegistrationAndWrongCapability()
 {
   auto unregistered = connectClient(false);
@@ -115,6 +143,22 @@ void CoreIpcServerSecurityTests::exactCapabilityAuthorizesAndDisconnectRemovesIt
   QVERIFY(isInputIndicatorSubscribed());
   client->disconnectFromServer();
   QTRY_VERIFY(!isInputIndicatorSubscribed());
+}
+
+void CoreIpcServerSecurityTests::subscriptionReplaysCurrentLocalState()
+{
+  auto client = connectClient();
+  const auto subscribe = QByteArray("inputIndicatorSubscription=") +
+                         encodeInputIndicatorSubscription(true, m_capability).toLatin1() +
+                         QByteArray("\n");
+
+  setInputIndicatorLocal(true);
+  const auto local = send(client, subscribe);
+  QVERIFY(local.contains("ok\ninputIndicatorLocal=1\n"));
+
+  setInputIndicatorLocal(false);
+  const auto remote = send(client, subscribe);
+  QVERIFY(remote.contains("ok\ninputIndicatorLocal=0\n"));
 }
 
 void CoreIpcServerSecurityTests::malformedRawSubscriptionNeverAuthorizes()

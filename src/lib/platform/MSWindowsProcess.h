@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
+#include <map>
 #include <string>
 
 namespace deskflow::platform {
@@ -20,7 +21,11 @@ const auto kDefaultShutdownTimeout = 10;
 class MSWindowsProcess
 {
 public:
-  explicit MSWindowsProcess(const std::wstring &command, HANDLE stdOutput = nullptr, HANDLE stdError = nullptr);
+  using Environment = std::map<std::wstring, std::wstring>;
+
+  explicit MSWindowsProcess(
+      const std::wstring &command, HANDLE stdOutput = nullptr, HANDLE stdError = nullptr, Environment environment = {}
+  );
   ~MSWindowsProcess();
 
   BOOL startInForeground();
@@ -54,6 +59,7 @@ private:
   HANDLE m_errorPipe = nullptr;
   PROCESS_INFORMATION m_info;
   BOOL m_createProcessResult = FALSE;
+  Environment m_environment;
 };
 
 } // namespace deskflow::platform

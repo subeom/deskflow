@@ -19,6 +19,7 @@ private Q_SLOTS:
   void newerSequenceWins();
   void booleanPayloadsAreStrict();
   void subscriptionCapabilityIsExactAndRedacted();
+  void identityCapabilityAndProcessAreStrict();
   void rawIndicatorMessagesAreStrict();
   void ordinaryPayloadsContainingIndicatorNamesStayOrdinary();
   void subscriptionStateIsProcessLocalAndClearable();

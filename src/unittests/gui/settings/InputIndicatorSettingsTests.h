@@ -18,8 +18,10 @@ private Q_SLOTS:
 
   void defaultsAreSafeAndVisible();
   void dependencyControlsFollowTheToggle();
+  void distanceAndBaseScaleAreLiveAndBounded();
   void invalidStoredSpeedUsesSafeBounds();
   void invalidStoredIdleGrowthMaximumUsesDefault();
+  void invalidStoredDistanceAndBaseScaleUseDefaults();
 
 private:
   QTemporaryDir m_dir;

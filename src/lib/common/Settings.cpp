@@ -381,6 +381,12 @@ QVariant Settings::defaultValue(const QString &key)
   if (key == Gui::InputIndicatorIdleGrowthMaxScale)
     return 5.0;
 
+  if (key == Gui::InputIndicatorCursorDistancePixels)
+    return 7;
+
+  if (key == Gui::InputIndicatorBaseScalePercent)
+    return 100;
+
   if (key == Gui::InputIndicatorTone)
     return QStringLiteral("automatic");
 

@@ -20,6 +20,9 @@ public:
   explicit DaemonIpcClient(QObject *parent = nullptr);
   void sendLogLevel(const QString &logLevel);
   void sendConfigFile(const QString &configFile);
+  void sendInputIndicatorIdentity(
+      const QString &capability, qint64 guiProcessId
+  );
   void sendStartProcess();
   void sendStopProcess();
   void sendClearSettings();

@@ -14,6 +14,7 @@
 #include "common/ExitCodes.h"
 #include "common/Settings.h"
 #include "deskflow/ipc/DaemonIpcServer.h"
+#include "deskflow/ipc/InputIndicatorIpc.h"
 
 #if defined(Q_OS_WIN)
 #include "arch/win32/ArchDaemonWindows.h"
@@ -52,6 +53,23 @@ void DaemonApp::setConfigFile(const QString &configFile)
   LOG_DEBUG("config file updated: %s", configFile.toUtf8().constData());
   m_configFile = configFile;
   Settings::setValue(Settings::Daemon::ConfigFile, configFile);
+}
+
+void DaemonApp::setInputIndicatorIdentity(
+    const QString &capability, qint64 guiProcessId
+)
+{
+  if (!deskflow::input::isValidInputIndicatorCapability(
+          capability
+      ) ||
+      guiProcessId <= 0) {
+    LOG_WARN(
+        "daemon ignored invalid input indicator identity"
+    );
+    return;
+  }
+  m_inputIndicatorCapability = capability;
+  m_inputIndicatorGuiPid = guiProcessId;
 }
 
 void DaemonApp::applyWatchdogCommand() const
@@ -93,7 +111,25 @@ void DaemonApp::applyWatchdogCommand() const
   const auto command = QStringLiteral("\"%1\" %2 --settings \"%3\"").arg(corePath, modeArg, m_configFile).toStdString();
 
   LOG_DEBUG("applying watchdog command (elevate: %s)", elevate ? "yes" : "no");
-  m_pWatchdog->setProcessConfig(command, elevate);
+  MSWindowsWatchdog::Environment environment;
+  if (deskflow::input::isValidInputIndicatorCapability(
+          m_inputIndicatorCapability
+      ) &&
+      m_inputIndicatorGuiPid > 0) {
+    environment.emplace(
+        deskflow::input::
+            kInputIndicatorCapabilityEnvironment,
+        m_inputIndicatorCapability.toStdString()
+    );
+    environment.emplace(
+        deskflow::input::
+            kInputIndicatorGuiPidEnvironment,
+        std::to_string(m_inputIndicatorGuiPid)
+    );
+  }
+  m_pWatchdog->setProcessConfig(
+      command, elevate, environment
+  );
 #else
   LOG_ERR("applying watchdog command not implemented on this platform");
 #endif
@@ -105,6 +141,8 @@ void DaemonApp::clearWatchdogCommand()
 
   // Clear the persisted config path so the daemon does not auto-start the core on next boot.
   m_configFile.clear();
+  m_inputIndicatorCapability.clear();
+  m_inputIndicatorGuiPid = 0;
   Settings::setValue(Settings::Daemon::ConfigFile);
 
 #if defined(Q_OS_WIN)
@@ -118,6 +156,8 @@ void DaemonApp::clearSettings()
 {
   LOG_INFO("clearing daemon settings");
   m_configFile.clear();
+  m_inputIndicatorCapability.clear();
+  m_inputIndicatorGuiPid = 0;
   Settings::setValue(Settings::Daemon::ConfigFile);
   Settings::setValue(Settings::Daemon::LogFile);
   Settings::setValue(Settings::Daemon::LogLevel);
@@ -129,6 +169,12 @@ void DaemonApp::connectIpcServer(const ipc::DaemonIpcServer *ipcServer) const
   // and so is on a different event loop to the main Qt loop.
   connect(ipcServer, &ipc::DaemonIpcServer::logLevelChanged, this, &DaemonApp::saveLogLevel, Qt::DirectConnection);
   connect(ipcServer, &ipc::DaemonIpcServer::configFileChanged, this, &DaemonApp::setConfigFile, Qt::DirectConnection);
+  connect(
+      ipcServer,
+      &ipc::DaemonIpcServer::inputIndicatorIdentityChanged,
+      this, &DaemonApp::setInputIndicatorIdentity,
+      Qt::DirectConnection
+  );
   connect(
       ipcServer, &ipc::DaemonIpcServer::startProcessRequested, this, &DaemonApp::applyWatchdogCommand,
       Qt::DirectConnection

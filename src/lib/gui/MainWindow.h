@@ -59,7 +59,11 @@ class StartupRegistration;
 }
 
 namespace deskflow::gui::input {
+#ifdef Q_OS_MACOS
 class MacInputIndicatorController;
+#elif defined(Q_OS_WIN)
+class WindowsInputIndicatorController;
+#endif
 }
 
 namespace deskflow::gui::layout {
@@ -337,7 +341,13 @@ private:
   deskflow::gui::chrome::WindowChrome *m_chrome = nullptr;
   std::shared_ptr<deskflow::gui::startup::StartupRegistration> m_startupRegistration;
   deskflow::gui::settings::SettingsPages *m_settingsPages = nullptr;
-  deskflow::gui::input::MacInputIndicatorController *m_inputIndicatorController = nullptr;
+#ifdef Q_OS_MACOS
+  deskflow::gui::input::MacInputIndicatorController
+      *m_inputIndicatorController = nullptr;
+#elif defined(Q_OS_WIN)
+  deskflow::gui::input::WindowsInputIndicatorController
+      *m_inputIndicatorController = nullptr;
+#endif
   bool m_shellRefreshPending = false;
   QStringList m_connectedClients;
   // the log was shown by an error (and is not what the user chose): it is not remembered, and it is done once for a run

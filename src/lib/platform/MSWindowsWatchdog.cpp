@@ -272,7 +272,16 @@ void MSWindowsWatchdog::startProcess()
     m_process.reset();
   }
 
-  m_process = std::make_unique<deskflow::platform::MSWindowsProcess>(m_command, m_outputWritePipe, m_outputWritePipe);
+  deskflow::platform::MSWindowsProcess::Environment environment;
+  for (const auto &[name, value] : m_environment) {
+    environment.emplace(
+        std::wstring(name.begin(), name.end()),
+        std::wstring(value.begin(), value.end())
+    );
+  }
+  m_process = std::make_unique<deskflow::platform::MSWindowsProcess>(
+      m_command, m_outputWritePipe, m_outputWritePipe, std::move(environment)
+  );
 
   LOG_INFO("running command (%s): %ls", m_elevateProcess ? "elevated" : "not elevated", m_command.c_str());
 
@@ -320,7 +329,9 @@ void MSWindowsWatchdog::startProcess()
   }
 }
 
-void MSWindowsWatchdog::setProcessConfig(const std::string_view &command, bool elevate)
+void MSWindowsWatchdog::setProcessConfig(
+    const std::string_view &command, bool elevate, const Environment &environment
+)
 {
   LOG_VERBOSE("locking process state mutex for watchdog config change");
   std::scoped_lock lock{m_processStateMutex};
@@ -328,6 +339,7 @@ void MSWindowsWatchdog::setProcessConfig(const std::string_view &command, bool e
   LOG_DEBUG("setting watchdog process config");
   m_command = std::wstring(command.begin(), command.end());
   m_elevateProcess = elevate;
+  m_environment = environment;
 
   if (m_command.empty()) {
     LOG_DEBUG("command cleared, queueing process stop");

@@ -148,8 +148,17 @@ QString CoreProcess::wrapIpv6(const QString &address)
 //
 
 CoreProcess::CoreProcess(const ServerConfig &serverConfig, DaemonClientFactory daemonClientFactory)
+    : CoreProcess(serverConfig, std::move(daemonClientFactory), {})
+{
+}
+
+CoreProcess::CoreProcess(
+    const ServerConfig &serverConfig, DaemonClientFactory daemonClientFactory,
+    CoreIpcClientFactory coreIpcClientFactory
+)
     : m_serverConfig(serverConfig),
-      m_daemonIpcClient{daemonClientFactory ? daemonClientFactory(this) : new ipc::DaemonIpcClient(this)}
+      m_daemonIpcClient{daemonClientFactory ? daemonClientFactory(this) : new ipc::DaemonIpcClient(this)},
+      m_coreIpcClientFactory{std::move(coreIpcClientFactory)}
 {
   m_appPath = QStringLiteral("%1/%2").arg(QCoreApplication::applicationDirPath(), kCoreBinName);
   m_inputIndicatorCapability = inputIndicatorCapability();
@@ -174,6 +183,64 @@ CoreProcess::CoreProcess(const ServerConfig &serverConfig, DaemonClientFactory d
   connect(
       &m_inputIndicatorSubscriptionTimer, &QTimer::timeout, this, &CoreProcess::sendInputIndicatorSubscription
   );
+  m_coreIpcRetryTimer.setSingleShot(true);
+  connect(&m_coreIpcRetryTimer, &QTimer::timeout, this, &CoreProcess::connectCoreIpc);
+}
+
+void CoreProcess::connectCoreIpc()
+{
+  if (m_processState != ProcessState::Started || m_quitting) {
+    return;
+  }
+
+  if (m_coreIpcClient) {
+    m_coreIpcClient->disconnectFromServer();
+    m_coreIpcClient->deleteLater();
+  }
+
+  auto *client = m_coreIpcClientFactory ? m_coreIpcClientFactory(this) : new ipc::CoreIpcClient(this);
+  m_coreIpcClient = client;
+
+  connect(
+      client, &ipc::CoreIpcClient::commandReceived, this, &CoreProcess::onCoreIpcMessageReceived,
+      Qt::QueuedConnection
+  );
+  connect(client, &ipc::CoreIpcClient::connected, this, [this, client] {
+    if (client != m_coreIpcClient) {
+      return;
+    }
+    qDebug("connected to core ipc server");
+    m_coreIpcRetryTimer.stop();
+    sendInputIndicatorSubscription();
+  });
+  connect(client, &ipc::CoreIpcClient::connectionFailed, this, [this, client] {
+    qWarning("failed to establish core ipc connection");
+    if (client != m_coreIpcClient) {
+      client->deleteLater();
+      return;
+    }
+    resetInputIndicatorState();
+    client->deleteLater();
+    m_coreIpcClient = nullptr;
+    if (m_processState == ProcessState::Started && !m_quitting) {
+      m_coreIpcRetryTimer.start(kRetryDelay);
+    }
+  });
+  connect(client, &ipc::CoreIpcClient::serverShutdown, this, [this, client] {
+    qDebug("core ipc server shut down cleanly");
+    if (client != m_coreIpcClient) {
+      client->deleteLater();
+      return;
+    }
+    client->deleteLater();
+    m_coreIpcClient = nullptr;
+    resetInputIndicatorState();
+    if (m_processState == ProcessState::Started && !m_quitting) {
+      m_coreIpcRetryTimer.start(kRetryDelay);
+    }
+  });
+
+  client->connectToServer();
 }
 
 void CoreProcess::onProcessReadyReadStandardOutput()
@@ -285,7 +352,7 @@ void CoreProcess::startForegroundProcess(const QStringList &args)
   });
 #endif
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
   auto environment = QProcessEnvironment::systemEnvironment();
   environment.insert(
       QLatin1String(deskflow::input::kInputIndicatorCapabilityEnvironment), m_inputIndicatorCapability
@@ -322,6 +389,10 @@ void CoreProcess::startProcessFromDaemon()
       return;
     }
     m_daemonIpcClient->sendConfigFile(configFile);
+    m_daemonIpcClient->sendInputIndicatorIdentity(
+        m_inputIndicatorCapability,
+        QCoreApplication::applicationPid()
+    );
     m_daemonIpcClient->sendStartProcess();
     setProcessState(ProcessState::Started);
   };
@@ -546,36 +617,7 @@ void CoreProcess::start(std::optional<ProcessMode> processModeOption)
             return;
           }
 
-          if (m_coreIpcClient) {
-            m_coreIpcClient->disconnectFromServer();
-            m_coreIpcClient->deleteLater();
-            m_coreIpcClient = nullptr;
-          }
-
-          m_coreIpcClient = new ipc::CoreIpcClient(this);
-
-          // queued so a modal dialog opened by a handler can't block readyRead and strand later messages
-          connect(
-              m_coreIpcClient, &ipc::CoreIpcClient::commandReceived, this, &CoreProcess::onCoreIpcMessageReceived,
-              Qt::QueuedConnection
-          );
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::connected, this, [this] {
-            qDebug("connected to core ipc server");
-            sendInputIndicatorSubscription();
-          });
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::connectionFailed, this, [this] {
-            qWarning("failed to establish core ipc connection");
-            resetInputIndicatorState();
-          });
-          connect(m_coreIpcClient, &ipc::CoreIpcClient::serverShutdown, this, [this, client = m_coreIpcClient] {
-            qDebug("core ipc server shut down cleanly");
-            client->deleteLater();
-            if (m_coreIpcClient == client)
-              m_coreIpcClient = nullptr;
-            resetInputIndicatorState();
-          });
-
-          m_coreIpcClient->connectToServer();
+          connectCoreIpc();
         });
       },
       static_cast<Qt::ConnectionType>(Qt::SingleShotConnection | Qt::QueuedConnection)
@@ -791,6 +833,9 @@ void CoreProcess::setProcessState(ProcessState state)
   );
   m_processState = state;
   if (state != ProcessState::Started) {
+    m_coreIpcRetryTimer.stop();
+  }
+  if (state != ProcessState::Started) {
     resetInputIndicatorState();
   }
   Q_EMIT processStateChanged(state);
@@ -846,6 +891,7 @@ void CoreProcess::onCoreIpcMessageReceived(const QString &command, const QString
     }
     const bool changed = m_inputIndicatorLocal != *local;
     m_inputIndicatorLocal = *local;
+    Q_EMIT inputIndicatorLocalStateReceived(*local);
     if (changed) {
       Q_EMIT inputIndicatorLocalChanged(*local);
     }

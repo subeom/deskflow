@@ -97,6 +97,8 @@ private:
   int m_opacityPercent = macInputIndicatorPanelStyle().opacityPercent;
   int m_followSpeedPercent = 100;
   double m_idleGrowthMaxScale = kInputIndicatorIdleGrowthMaximumScale;
+  int m_cursorDistancePixels = kInputIndicatorCursorDistanceDefaultPixels;
+  int m_baseScalePercent = kInputIndicatorBaseScaleDefaultPercent;
   bool m_showOverFullScreen = true;
   InputIndicatorTone m_tone = InputIndicatorTone::Automatic;
   deskflow::platform::OSXInputSourceSnapshot m_sourceSnapshot;

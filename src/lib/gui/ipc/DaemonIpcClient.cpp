@@ -7,6 +7,7 @@
 #include "DaemonIpcClient.h"
 
 #include "common/Constants.h"
+#include "deskflow/ipc/InputIndicatorIpc.h"
 
 namespace deskflow::gui::ipc {
 
@@ -22,6 +23,23 @@ void DaemonIpcClient::sendLogLevel(const QString &logLevel)
 void DaemonIpcClient::sendConfigFile(const QString &configFile)
 {
   sendMessage(QStringLiteral("configFile=%1").arg(configFile));
+}
+
+void DaemonIpcClient::sendInputIndicatorIdentity(
+    const QString &capability, qint64 guiProcessId
+)
+{
+  const auto identity =
+      deskflow::input::encodeInputIndicatorIdentity(
+          capability, guiProcessId
+      );
+  if (identity.isEmpty()) {
+    return;
+  }
+  sendMessage(
+      QStringLiteral("inputIndicatorIdentity=%1")
+          .arg(identity)
+  );
 }
 
 void DaemonIpcClient::sendStartProcess()

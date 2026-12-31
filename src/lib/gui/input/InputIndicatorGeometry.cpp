@@ -183,6 +183,46 @@ bool validPursuitState(
 
 } // namespace
 
+std::optional<std::size_t> inputIndicatorContainingScreen(
+    InputIndicatorPoint point, const std::vector<InputIndicatorRect> &screens
+)
+{
+  if (!finitePoint(point)) {
+    return std::nullopt;
+  }
+  std::optional<std::size_t> selected;
+  for (std::size_t index = 0; index < screens.size(); ++index) {
+    if (validScreen(screens[index]) && contains(screens[index], point)) {
+      selected = index;
+    }
+  }
+  return selected;
+}
+
+std::optional<InputIndicatorPoint> inputIndicatorClampFollowerCanvas(
+    InputIndicatorPoint follower, InputIndicatorSize canvas, InputIndicatorPoint canvasOffset,
+    const InputIndicatorRect &screen, double margin
+)
+{
+  if (!finitePoint(follower) || !validSize(canvas) || !finitePoint(canvasOffset) || !validScreen(screen) ||
+      !std::isfinite(margin) || margin < 0) {
+    return std::nullopt;
+  }
+  const double minimumX = screen.x + margin;
+  const double maximumX = screen.x + screen.width - margin - canvas.width;
+  const double minimumY = screen.y + margin;
+  const double maximumY = screen.y + screen.height - margin - canvas.height;
+  if (minimumX > maximumX || minimumY > maximumY) {
+    return std::nullopt;
+  }
+  const auto canvasX = std::clamp(follower.x - canvasOffset.x, minimumX, maximumX);
+  const auto canvasY = std::clamp(follower.y - canvasOffset.y, minimumY, maximumY);
+  return InputIndicatorPoint{
+      .x = canvasX + canvasOffset.x,
+      .y = canvasY + canvasOffset.y,
+  };
+}
+
 std::optional<InputIndicatorPoint> positionInputIndicator(
     InputIndicatorPoint cursor, InputIndicatorSize badge, const std::vector<InputIndicatorRect> &screens,
     InputIndicatorPosition position, double gap, double margin,
@@ -194,21 +234,16 @@ std::optional<InputIndicatorPoint> positionInputIndicator(
     return std::nullopt;
   }
 
-  const InputIndicatorRect *screen = nullptr;
-  for (const auto &candidate : screens) {
-    if (validScreen(candidate) && contains(candidate, cursor)) {
-      screen = &candidate;
-      break;
-    }
-  }
-  if (!screen) {
+  const auto screenIndex = inputIndicatorContainingScreen(cursor, screens);
+  if (!screenIndex) {
     return std::nullopt;
   }
+  const auto &screen = screens[*screenIndex];
 
-  const double minimumX = screen->x + margin;
-  const double maximumX = screen->x + screen->width - margin - badge.width;
-  const double minimumY = screen->y + margin;
-  const double maximumY = screen->y + screen->height - margin - badge.height;
+  const double minimumX = screen.x + margin;
+  const double maximumX = screen.x + screen.width - margin - badge.width;
+  const double minimumY = screen.y + margin;
+  const double maximumY = screen.y + screen.height - margin - badge.height;
   if (minimumX > maximumX || minimumY > maximumY) {
     return std::nullopt;
   }

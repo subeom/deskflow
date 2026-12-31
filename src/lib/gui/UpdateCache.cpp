@@ -77,6 +77,11 @@ bool isSafeStageId(const QString &stageId)
 
 bool hasSafeFilePermissions(const QFileInfo &info, bool privateFile)
 {
+#if defined(Q_OS_WIN)
+  Q_UNUSED(info)
+  Q_UNUSED(privateFile)
+  return true;
+#else
   const auto permissions = info.permissions();
   if (permissions.testFlag(QFileDevice::WriteGroup) || permissions.testFlag(QFileDevice::WriteOther)) {
     return false;
@@ -92,6 +97,7 @@ bool hasSafeFilePermissions(const QFileInfo &info, bool privateFile)
     return true;
   }
   return permissions.testFlag(QFileDevice::ReadOwner) && permissions.testFlag(QFileDevice::WriteOwner);
+#endif
 }
 
 bool isSafeDirectory(const QString &path)

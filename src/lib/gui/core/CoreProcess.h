@@ -54,8 +54,13 @@ public:
 
   //! Makes the client of the service (the daemon); a test gives one that talks to nobody
   using DaemonClientFactory = std::function<ipc::DaemonIpcClient *(QObject *parent)>;
+  using CoreIpcClientFactory = std::function<ipc::CoreIpcClient *(QObject *parent)>;
 
   explicit CoreProcess(const ServerConfig &serverConfig, DaemonClientFactory daemonClientFactory = {});
+  CoreProcess(
+      const ServerConfig &serverConfig, DaemonClientFactory daemonClientFactory,
+      CoreIpcClientFactory coreIpcClientFactory
+  );
 
   void start(std::optional<ProcessMode> processMode = std::nullopt);
   void stop(std::optional<ProcessMode> processMode = std::nullopt);
@@ -117,6 +122,7 @@ Q_SIGNALS:
   void missingKeyboardLayouts(const QString &layouts);
   void inputIndicatorActivityReceived(const deskflow::input::InputIndicatorActivity &activity);
   void inputIndicatorLocalChanged(bool local);
+  void inputIndicatorLocalStateReceived(bool local);
   void inputIndicatorActivityInvalidated();
   void inputIndicatorStateInvalidated();
 
@@ -141,6 +147,7 @@ private:
   void setupDaemonLogTail(const QString &logPath);
   void resetInputIndicatorState();
   void sendInputIndicatorSubscription();
+  void connectCoreIpc();
   void checkExistingProcess();
   static QString makeQuotedArgs(const QString &app, const QStringList &args);
   static QString processModeToString(const Settings::ProcessMode mode);
@@ -156,8 +163,10 @@ private:
   QString m_secureSocketVersion;
   std::optional<ProcessMode> m_lastProcessMode = std::nullopt;
   QTimer m_retryTimer;
+  QTimer m_coreIpcRetryTimer;
   deskflow::gui::ipc::CoreIpcClient *m_coreIpcClient = nullptr;
   deskflow::gui::ipc::DaemonIpcClient *m_daemonIpcClient = nullptr;
+  CoreIpcClientFactory m_coreIpcClientFactory;
   FileTail *m_daemonFileTail = nullptr;
   QProcess *m_process = nullptr;
   QString m_appPath;

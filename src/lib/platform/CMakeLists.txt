@@ -36,6 +36,8 @@ if(WIN32)
     ClipboardImage.cpp
     ClipboardImage.h
     IMSWindowsClipboardFacade.h
+    WindowsInputSource.cpp
+    WindowsInputSource.h
     MSWindowsClipboard.cpp
     MSWindowsClipboard.h
     MSWindowsClipboardAnyTextConverter.cpp
@@ -223,6 +225,10 @@ target_link_libraries(platform PUBLIC client ${libs})
 
 if(WIN32 OR (UNIX AND NOT APPLE))
   target_link_libraries(platform PRIVATE Qt6::Gui)
+endif()
+
+if(WIN32)
+  target_link_libraries(platform PUBLIC imm32)
 endif()
 
 if(UNIX)

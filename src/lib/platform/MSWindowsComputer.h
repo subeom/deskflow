@@ -220,6 +220,7 @@ private: // HACK
   // attached to the system; this could be a windows bug, but losing your mouse is a nightmare
   // so we shouldn't risk doing that.
   void setupMouseKeys();
+  void updateInputIndicatorLocalState();
 
   // enables the mouse keys accessibility feature to to ensure the
   // mouse cursor can be shown.

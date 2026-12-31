@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace deskflow::input {
 
@@ -63,6 +64,8 @@ QString encodeInputIndicatorBoolean(bool value);
 std::optional<bool> decodeInputIndicatorBoolean(const QString &payload);
 QString encodeInputIndicatorSubscription(bool enabled, const QString &capability);
 std::optional<bool> decodeInputIndicatorSubscription(const QString &payload, const QString &expectedCapability);
+QString encodeInputIndicatorIdentity(const QString &capability, qint64 guiProcessId);
+std::optional<std::pair<QString, qint64>> decodeInputIndicatorIdentity(const QString &payload);
 bool isValidInputIndicatorCapability(const QString &capability);
 InputIndicatorRawMessage parseInputIndicatorRawMessage(const QByteArray &raw);
 QString redactInputIndicatorMessage(const QByteArray &raw);

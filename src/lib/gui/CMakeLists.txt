@@ -6,7 +6,17 @@ set(target gui)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-if(APPLE)
+if(WIN32)
+  set (platform_sources
+    input/InputIndicatorPanel.h
+    input/WindowsInputIndicatorController.cpp
+    input/WindowsInputIndicatorController.h
+    input/WindowsInputIndicatorPanel.cpp
+    input/WindowsInputIndicatorPanel.h
+    input/WindowsInputPointerMonitor.cpp
+    input/WindowsInputPointerMonitor.h
+  )
+elseif(APPLE)
   set (platform_sources
     OSXHelpers.h
     OSXHelpers.mm
